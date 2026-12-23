@@ -1,0 +1,44 @@
+# `docker compose up -d --build --wait` starts the database and the app; `npm run db:up` starts only the database.
+# The password is a development default: both ports are bound to this machine only.
+name: smart-hospital
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: hospital
+      POSTGRES_PASSWORD: hospital
+      POSTGRES_DB: hospital
+    ports: ["127.0.0.1:${DB_PORT:-5434}:5432"]
+    volumes: ["db-data:/var/lib/postgresql/data"]
+    command: postgres -c shared_buffers=128MB -c max_connections=20
+    mem_limit: 512m
+    healthcheck:
+      # Over TCP: during the first initialisation the server already answers on its socket, then restarts.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U hospital -d hospital"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://hospital:hospital@db:5432/hospital
+    # Never publish on all interfaces: the app has no login.
+    ports: ["127.0.0.1:${APP_PORT:-4310}:4310"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4310/api/live').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 180s
+      start_interval: 2s
+    init: true
+    restart: "no"
+    mem_limit: 1g
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+volumes:
+  db-data:

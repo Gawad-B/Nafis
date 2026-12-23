@@ -1,0 +1,15 @@
+# Only what the image needs is sent to the build.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!src
+!db
+# The three files that the seed reads, and where they come from.
+!data/README.md
+!data/raw/nhamcs/ed2022.zip
+!data/raw/mimic/admissions.csv.gz
+!data/raw/mimic/icustays.csv.gz
+**/.env*
+**/*.log
