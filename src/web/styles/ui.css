@@ -1,0 +1,318 @@
+/* Components in ui/index.tsx. */
+.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; }
+.page-head, .panel-head, .drawer-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 8px 16px; }
+.page-head { margin-bottom: 4px; }
+.intro { margin-top: 2px; max-width: 70ch; color: var(--ink-2); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.panel {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  align-content: start;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
+}
+.note { font-size: 13px; color: var(--ink-2); }
+.panel-title { flex: 1 1 320px; min-width: 0; }
+/* As high as the "Show as table" button, so titles beside each other are level with and without one. */
+.title-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 28px; }
+.head-tools { margin-left: auto; }
+.head-tools:empty { display: none; }
+/* In half the width between 1024 and 1199 px a little less air keeps the button on the title's line. */
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .grid-2 .title-line { column-gap: 5px; }
+  .grid-2 .head-tools .chart-toggle { padding-inline: 7px; }
+}
+
+/* Key figures: one card each, value first, label under it, icon tile at the right. */
+.stat {
+  min-width: min(170px, 100%);
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  transition: background-color var(--ease), border-color var(--ease);
+}
+.stat:hover { background: #fbfdfe; border-color: var(--line-strong); }
+.stat-body { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; }
+.stat-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.stat-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.stat-value { font-size: 26px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
+.stat-label { font-size: 13.5px; line-height: 1.35; color: var(--ink-2); }
+.stat-detail { display: flex; align-items: center; gap: 6px; font-size: 12.5px; line-height: 1.35; color: var(--ink-2); }
+/* The detail starts below the icon tile, so it may run on under it. */
+.stat-body:has(> .stat-icon) { --under-icon: -48px; }
+.stat-detail { margin-right: var(--under-icon, 0); }
+.stat-line > .pill { font-size: 12px; }
+.stat-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--tile-blue); color: var(--tile-blue-ink); }
+.stats > :where(.stat:nth-child(4n+2)) .stat-icon { background: var(--tile-lavender); color: var(--tile-lavender-ink); }
+.stats > :where(.stat:nth-child(4n+3)) .stat-icon { background: var(--tile-peach); color: var(--tile-peach-ink); }
+.stats > :where(.stat:nth-child(4n)) .stat-icon { background: var(--tile-mint); color: var(--tile-mint-ink); }
+.stat .stat-icon.tile-blue { background: var(--tile-blue); color: var(--tile-blue-ink); }
+.stat .stat-icon.tile-lavender { background: var(--tile-lavender); color: var(--tile-lavender-ink); }
+.stat .stat-icon.tile-peach { background: var(--tile-peach); color: var(--tile-peach-ink); }
+.stat .stat-icon.tile-mint { background: var(--tile-mint); color: var(--tile-mint-ink); }
+.stat-trend { margin-top: auto; }
+/* Where a row has a card with a tip or a link, every label gets two lines, so the details stay level. */
+.stats:has(> .has-more) .stat-label { min-height: 2.7em; }
+/* The button must not make the label's line higher, or the details below are not level. */
+.stat-label .tip-wrap { display: inline-flex; vertical-align: top; }
+/* In a narrow card some labels take two lines and some do not. */
+@container (max-width: 239px) { .stat-label { min-height: 2.7em; } }
+.stat-link { order: 3; align-self: flex-start; display: inline-flex; align-items: center; min-height: 24px; font-size: 12.5px; font-weight: 600; }
+@container (max-width: 209px) {
+  .stat-body { gap: 8px; padding: 12px; }
+  .stat-body:has(> .stat-icon) { --under-icon: -38px; }
+  .stat-value { font-size: 22px; }
+  .stat-icon { width: 30px; height: 30px; border-radius: 8px; }
+}
+/* In a narrow card the change goes last, so labels and details stay level with a card that has no change. */
+@container (max-width: 259px) {
+  .stat-line { display: contents; }
+  .stat-line > .pill { order: 2; align-self: flex-start; margin-top: 4px; white-space: normal; }
+  .stat-detail { order: 1; }
+}
+/* No card inside a card: in a panel or a drawer a figure is a tinted tile. */
+.panel .stat, .drawer .stat { background: var(--bg); border-color: transparent; box-shadow: none; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+  transition: background-color var(--ease), border-color var(--ease), transform var(--ease);
+}
+a.btn { color: var(--ink); text-decoration: none; }
+.btn:hover:not(:disabled, [aria-disabled='true']) { background: var(--bg); border-color: var(--control-line); }
+.btn:active:not(:disabled, [aria-disabled='true']) { transform: scale(0.98); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-primary:hover:not(:disabled, [aria-disabled='true']) { background: var(--accent-strong); border-color: var(--accent-strong); }
+.btn-danger { border-color: var(--danger); color: var(--danger); }
+.btn-danger:hover:not(:disabled, [aria-disabled='true']) { background: var(--pill-bad); border-color: var(--danger); }
+.btn:is(:disabled, [aria-disabled='true']), .segmented button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Segmented: soft grey track, white thumb that slides. */
+.segmented { position: relative; justify-self: start; display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--pill-neutral); }
+.segmented button {
+  position: relative;
+  min-height: 28px;
+  padding: 3px 12px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-2);
+  font-weight: 500;
+  text-align: center;
+  cursor: pointer;
+  transition: color var(--ease), transform var(--ease);
+}
+/* Room for the bold label, so choosing one does not move the others. */
+.segmented button::after { content: attr(data-label); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 700; }
+.segmented button:hover:not(:disabled) { color: var(--ink); }
+.segmented button:active:not(:disabled) { transform: scale(0.98); }
+.segmented button[aria-pressed='true'] { color: var(--ink); font-weight: 700; }
+.segmented > .slide-mark { border: 1px solid var(--line-strong); border-radius: var(--radius-control); background: var(--surface); box-shadow: 0 1px 3px rgb(16 40 60 / 0.1); }
+.segmented:not([data-slid]) button[aria-pressed='true'] { background: var(--surface); }
+.segmented button:focus-visible { outline-offset: -2px; }
+
+/* Tabs: text with an accent underline that slides. */
+.tabs { position: relative; display: flex; gap: 24px; overflow-x: auto; box-shadow: inset 0 -1px 0 var(--line); }
+.tabs button { flex: none; min-width: 24px; padding: 8px 2px 10px; border: 0; background: none; color: var(--ink-2); font-weight: 600; white-space: nowrap; cursor: pointer; transition: color var(--ease); }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected='true'] { color: var(--accent); }
+.tabs button:focus-visible { outline-offset: -2px; }
+.tabs > .slide-mark { top: auto; bottom: 0; width: 100px; height: 2px; background: var(--accent); transform-origin: 0 0; }
+.tabs:not([data-slid]) button[aria-selected='true'] { box-shadow: inset 0 -2px 0 var(--accent); }
+
+/* The page scrolls, not a box in it. Below 1024 px a table that is too wide keeps a box, for sideways scrolling. */
+.table-box { overflow: auto; max-height: 70vh; min-width: 0; }
+@media (min-width: 1024px) {
+  .table-box { overflow: visible; max-height: none; }
+  /* The column's padding counts for sticky parts, so the head is taken back up by it. */
+  .content thead th { top: calc(-1 * var(--content-pad)); }
+  .drawer .table-box { overflow: auto; }
+  .content .drawer thead th { top: 0; }
+}
+@media (max-width: 1023px) {
+  .table-box[data-fits] { overflow: visible; max-height: none; }
+  .dashboard .table-box[data-fits] thead th { top: var(--bar-now, var(--bar-height)); }
+  .dashboard .drawer .table-box[data-fits] thead th { top: 0; }
+}
+caption { padding: 0 10px 6px; text-align: left; font-size: 13px; color: var(--ink-2); }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 9px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+tbody tr:last-child > td { border-bottom: 0; }
+th { background: var(--surface); font-size: 12.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+thead th { position: sticky; top: 0; z-index: 1; }
+th.num, td.num { text-align: right; }
+tbody tr { transition: background-color var(--ease); }
+tbody tr:hover { background: var(--bg); }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover { background: var(--accent-soft); }
+tr.clickable:focus-visible { outline-offset: -2px; }
+tr.selected { background: var(--bg); }
+tr.selected:not(:focus-visible) { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+/* A table too wide for a phone, in a .stack: each row is a few short lines, with the pill at the right of the first one. */
+@media screen and (max-width: 599px) {
+  .stack :is(table, tbody) { display: block; }
+  .stack thead { display: none; }
+  .stack tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: start; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+  .stack tbody tr:last-child { border-bottom: 0; }
+  .stack tbody td { display: block; grid-column: 1 / -1; padding: 0; border: 0; text-align: left; font-size: 13px; color: var(--ink-2); }
+  .stack tbody td:first-child { grid-area: 1 / 1; font-size: 15px; color: var(--ink); }
+  .stack tbody td:has(> .pill) { grid-area: 1 / 2; }
+}
+
+/* Pills: pastel ground, dark text of the same hue, a small icon, always a word. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.pill-good { background: var(--pill-good); color: var(--pill-good-ink); }
+.pill-bad { background: var(--pill-bad); color: var(--pill-bad-ink); }
+.pill-warning { background: var(--pill-warning); color: var(--pill-warning-ink); }
+.pill-serious { background: var(--pill-serious); color: var(--pill-serious-ink); }
+.pill-neutral { background: var(--pill-neutral); color: var(--pill-neutral-ink); }
+.arrow-up { transform: rotate(-90deg); }
+.arrow-down { transform: rotate(90deg); }
+
+.badge { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.acuity b {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.acuity-1 b { border: 2px solid var(--critical); }
+.acuity-2 b { border: 2px solid var(--serious); }
+.swatch { width: 10px; height: 10px; border-radius: 3px; }
+.zone-green { background: var(--zone-green); }
+.zone-yellow { background: var(--zone-yellow); }
+.zone-red { background: var(--zone-red); }
+.zone-dynamic { background: repeating-linear-gradient(135deg, var(--zone-dynamic) 0 3px, #fff 3px 5px); border: 1px solid var(--zone-dynamic); }
+.zone-transition { background: var(--zone-transition); }
+.tone { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.tone-warning, .tone-serious { fill: currentColor; stroke-width: 1; }
+.stat-detail .tone-good { color: var(--pill-good-ink); }
+.stat-detail .tone-warning { color: var(--pill-warning-ink); }
+.stat-detail .tone-serious { color: var(--pill-serious-ink); }
+.stat-detail .tone-critical { color: var(--pill-bad-ink); }
+
+.data-tag { position: relative; font-size: 12px; line-height: 1.6; color: var(--ink-2); border: 1px solid var(--line-strong); border-radius: 999px; padding: 0 9px; white-space: nowrap; }
+.data-generated { border-style: dashed; border-color: var(--control-line); }
+
+.error-note { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--danger); border-radius: var(--radius-control); background: var(--surface); }
+.loading, .empty { color: var(--ink-2); padding: 8px 0; }
+
+.drawer {
+  position: fixed;
+  inset: 12px 12px 12px auto;
+  width: min(460px, calc(100% - 24px));
+  height: calc(100% - 24px);
+  max-height: calc(100% - 24px);
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 18px 48px rgb(16 40 60 / 0.22);
+}
+.drawer::backdrop { background: rgb(22 38 56 / 0.3); }
+.drawer-head { align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.drawer-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-content: start; min-height: 100%; padding: 20px; }
+
+/* Tip: a 24 px round button; the margins keep it from making its line higher. */
+.tip-wrap { display: inline-block; vertical-align: middle; }
+.tip-btn {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; margin: -3px 0; padding: 0;
+  border: 0; border-radius: 999px; background: none; color: var(--ink-2); vertical-align: middle; cursor: pointer;
+}
+.tip-btn > span { display: grid; place-items: center; width: 16px; height: 16px; border: 1px solid var(--control-line); border-radius: 999px; font-size: 11px; line-height: 1; font-weight: 700; }
+.tip-btn:hover, .tip-btn[aria-expanded='true'] { color: var(--accent); }
+.tip-btn:hover > span, .tip-btn[aria-expanded='true'] > span { border-color: var(--accent); }
+/* A popover: fixed in the top layer, placed by script. No `display` here, or a closed one would show. */
+.tip-panel {
+  position: fixed; inset: auto; width: max-content; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); margin: 0; padding: 10px 12px; overflow: auto;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--radius-control); box-shadow: var(--shadow-float);
+  font-size: 13px; font-weight: 400; line-height: 1.5; letter-spacing: normal; text-align: left; white-space: normal;
+}
+
+.disclosure > summary { min-height: 32px; padding: 5px 0; font-weight: 650; cursor: pointer; }
+.disclosure > summary > .note { margin-left: 8px; font-weight: 400; }
+.disclosure-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 8px 0 4px; }
+.page > .disclosure { min-width: 0; padding: 10px 20px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); box-shadow: var(--shadow-card); }
+
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.chips-label { margin-right: 2px; font-size: 13px; color: var(--ink-2); }
+.chip, .jump-nav button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 12px;
+  border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); font-size: 13.5px; font-weight: 600; cursor: pointer;
+}
+.chip:hover, .jump-nav button:hover { border-color: var(--control-line); background: var(--bg); }
+/* The chosen chip has a thicker ring as well as the tint, so it does not rest on colour. */
+.chip[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+.chip-count { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--pill-neutral); color: var(--ink-2); font-size: 12px; text-align: center; }
+.search-field > input { width: min(260px, 100%); }
+.jump-nav ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+
+.tab-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
+.tab-part[hidden] { display: none; }
+
+/* Five key figures: three and two share the width where five do not fit beside each other. */
+@media (min-width: 600px) and (max-width: 1199px) {
+  :is(.stats, .zone-keys):has(> :nth-child(5):last-child) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  :is(.stats, .zone-keys):has(> :nth-child(5):last-child) > * { grid-column: span 2; }
+  :is(.stats, .zone-keys):has(> :nth-child(5):last-child) > :nth-child(n + 4) { grid-column: span 3; }
+}
+
+/*
+ * On paper everything is plain blocks. A grid that runs over a page break can lay its rows on top of each other,
+ * and a panel kept in one piece leaves most of a page empty when it does not fit on the rest of it.
+ */
+@media print {
+  .page, .panel, .chart, .grid-2, .grid-3, .detail, .queue-split, .tab-part, .disclosure-body { display: block !important; }
+  :is(.page, .panel, .chart, .grid-2, .grid-3, .detail, .queue-split, .tab-part, .disclosure-body) > * + * { margin-top: 12px; }
+  /* A tip is plain text under its figure; a closed disclosure is open (also done by script). */
+  .tip-btn { display: none; }
+  .tip-wrap, .stat-label .tip-wrap { display: block; }
+  .stat-label .nowrap { white-space: normal; }
+  .tip-panel { display: block !important; position: static !important; width: auto; max-width: none; max-height: none; padding: 2px 0; border: 0; box-shadow: none; overflow: visible; color: var(--ink-2); }
+  .disclosure::details-content { content-visibility: visible; display: block; }
+  .panel { break-inside: auto; }
+  tr, li, .stat, .plot, .gauge, .donut, .facts, .error-note { break-inside: avoid; }
+  h2, h3, .panel-head { break-after: avoid; }
+  thead { display: table-header-group; }
+  /* A sticky heading is painted over the rows of the next page. */
+  th, .sticky { position: static !important; }
+  .held, .pager { display: none; }
+}

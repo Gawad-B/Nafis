@@ -1,0 +1,45 @@
+/* Simulation only. Loaded after analysis/analysis.css. */
+
+/* The verdict in one line, which opens to the sentences. */
+.sim-strip .disclosure-body { padding-bottom: 12px; }
+.sim-strip { padding: 2px 14px; border-radius: var(--radius-panel); background: var(--bg); }
+
+.sim-job { padding: 10px 14px; border-radius: var(--radius-panel); background: var(--accent-soft); }
+.sim-job progress { vertical-align: middle; }
+
+/* A tab that is not chosen keeps its width, so its charts stay drawn and are there when the page is printed. */
+@media screen {
+  .sim-parts > .tab-part[hidden] { display: grid; visibility: hidden; height: 0; overflow: hidden; }
+}
+
+/* The drawer is narrow: one field under the other. */
+.drawer .run-form { display: grid; grid-template-columns: minmax(0, 1fr); }
+
+/* Figure and ± in two columns; the second is as wide in every row, so both line up under the head at the right. */
+.pm { display: grid; grid-template-columns: minmax(max-content, 1fr) 5.8em; column-gap: 8px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pm-name { display: none; }
+.pm-half { font-size: 13px; color: var(--ink-2); }
+.sim-compare td .note { white-space: normal; }
+
+@media print, (min-width: 900px) and (max-width: 1199px) {
+  .sim-compare :is(th, td) { padding-inline: 6px; }
+  .sim-compare th { white-space: normal; }
+  /* The ± goes under its figure, so the words of a measure keep their width. */
+  .pm { grid-template-columns: minmax(max-content, 1fr); }
+  .pm-half { font-size: 12px; }
+}
+
+/* No room for three methods side by side: each takes a line of its own, with its name, figure and ±. */
+@media screen and (max-width: 899px) {
+  .sim-compare :is(table, tbody, tr, td) { display: block; }
+  .sim-compare thead { display: none; }
+  .sim-compare tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .sim-compare td { padding: 3px 0; border: 0; }
+  .sim-compare td.num { white-space: normal; }
+  .sim-compare td:first-child { font-weight: 650; }
+  .sim-compare td:first-child .note { font-weight: 400; }
+  .sim-measures td:nth-child(2) { font-size: 13px; color: var(--ink-2); }
+  .sim-measures td:nth-child(2)::before { content: 'Better: '; }
+  .pm { grid-template-columns: minmax(0, 1fr) 6em 6.4em; }
+  .pm-name { display: block; text-align: left; white-space: normal; }
+}

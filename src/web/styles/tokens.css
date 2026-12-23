@@ -1,0 +1,67 @@
+:root {
+  color-scheme: light;
+  --bg: #f5f8fa;
+  --surface: #ffffff;
+  --line: #e4eaee;
+  --line-strong: #c3ced6;
+  --control-line: #82909c;
+  --grid: #edf1f4;
+  --ink: #1b2733;
+  --ink-2: #5a6672;
+  --accent: #0e7478;
+  --accent-strong: #0b6064;
+  --accent-soft: #e4f4f4;
+  --on-accent: #ffffff;
+  --danger: #b3282d;
+
+  /* The soft window frame behind the dashboard sheet. */
+  --frame:
+    radial-gradient(120% 120% at 0% 0%, #d8e4f4, transparent 62%),
+    radial-gradient(120% 120% at 100% 0%, #d5f2ee, transparent 62%),
+    radial-gradient(120% 120% at 0% 100%, #abcae9, transparent 62%),
+    radial-gradient(120% 120% at 100% 100%, #badbec, transparent 62%),
+    #c6dcec;
+
+  /* Icon tiles of the key figures: pastel ground, dark icon of the same hue. */
+  --tile-blue: #e0ebf3; --tile-blue-ink: #1f5b82;
+  --tile-lavender: #e6dcf3; --tile-lavender-ink: #5b3d8f;
+  --tile-peach: #f7e3d0; --tile-peach-ink: #8a4b15;
+  --tile-mint: #d3eedd; --tile-mint-ink: #17663a;
+
+  /* Status and change pills. */
+  --pill-good: #dcf7e3; --pill-good-ink: #13703a;
+  --pill-bad: #fbe1e2; --pill-bad-ink: #b3282d;
+  --pill-warning: #fdebd3; --pill-warning-ink: #8a4b08;
+  --pill-serious: #fde3d6; --pill-serious-ink: #96380f;
+  --pill-neutral: #eef2f5; --pill-neutral-ink: #5a6672;
+
+  --bed-available: #00b894;
+  --bed-occupied: #257de0;
+  --bed-cleaning: #f2a600;
+  --bed-waiting: #ee7fac;
+
+  --zone-green: #0aac23;
+  --zone-yellow: #fbb315;
+  --zone-red: #dc3c3d;
+  --zone-dynamic: #7a5cc8;
+  --zone-transition: #5b6b7f;
+
+  --good: #0aac23;
+  --warning: #fbb315;
+  --serious: #f18a59;
+  --critical: #dc3c3d;
+
+  --font: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --radius-control: 8px;
+  --radius-panel: 12px;
+  --shadow-card: 0 1px 2px rgb(16 40 60 / 0.04);
+  --shadow-float: 0 4px 16px rgb(16 40 60 / 0.16);
+  --bar-height: 56px;
+
+  --ease: 160ms ease;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-hover: 160ms;
+  --t-control: 240ms;
+  --t-block: 420ms;
+  --t-draw: 900ms;
+}

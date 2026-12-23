@@ -1,0 +1,26 @@
+/* Overview only. */
+@media (min-width: 600px) { .ov-figures { grid-auto-rows: 1fr; } }
+/* A detail gains "a moment ago" while a newer figure is on its way: its lines are kept, so the page does not move. */
+@container (max-width: 289px) { .ov-figures .stat-detail { align-items: flex-start; min-height: 2.7em; } }
+@container (max-width: 209px) { .ov-figures .stat-detail { min-height: 4.05em; } }
+:is(.wards, .targets) .table-box { max-height: none; }
+/* Two by two in half the width: these labels are one line each from here on. */
+@media (min-width: 1200px) { .stats.pairs > .stat .stat-label { min-height: 0; } }
+
+.ov-trends { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.trends-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; }
+.trends-bar .tabs { flex: 1 1 420px; min-width: 0; }
+/* Under 1200 px the wards have a line of their own, so all six are seen without scrolling. */
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .trends-bar .tabs { flex-basis: 100%; gap: 18px; }
+}
+
+.ov-resources { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.ov-resources ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 12px 32px; }
+@media screen {
+  .ov-resources h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media print {
+  .ov-trends { display: block; }
+  .ov-trends > * + * { margin-top: 12px; }
+}

@@ -1,0 +1,10 @@
+/* Patients: the triage and location chips. The list itself is styled in core/core.css. */
+.patient-filters { display: grid; gap: 8px; }
+@media (min-width: 600px) { .patient-filters .chips-label { min-width: 6.6em; } }
+.on-paper { display: none; }
+
+@media print {
+  .on-paper { display: block; }
+  /* The words of a code would be repeated on every row and make two pages five: the list prints the code. */
+  .patient-list .tip-wrap { display: none; }
+}

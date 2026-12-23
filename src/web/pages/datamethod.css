@@ -1,0 +1,33 @@
+/* Data and method: numbered cards, the score formula, the provenance drawers, the warehouse connectors and the database tab. */
+.step-cards {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 8px;
+  margin: 0; padding: 0; list-style: none; counter-reset: step;
+}
+.step-cards > li { padding: 10px 12px; border-radius: var(--radius-control); background: var(--bg); counter-increment: step; }
+.step-cards > li::before { content: counter(step); display: block; margin-bottom: 2px; font-size: 12.5px; font-weight: 700; color: var(--accent); }
+.formula { padding: 10px 12px; border-radius: var(--radius-control); background: var(--bg); font-weight: 650; font-variant-numeric: tabular-nums; }
+.disclosure-title > h2 { display: inline; }
+.star polyline { fill: none; stroke: var(--ink-2); }
+/* The diagram keeps a width at which its text stays 11 px or more, and scrolls in its own box when there is less. */
+.schema-box { min-width: 0; overflow-x: auto; }
+.star.db { max-width: 840px; min-width: 720px; }
+.db path { fill: none; stroke: var(--ink-2); }
+.db circle { fill: var(--surface); stroke: var(--ink-2); }
+.schema-group { min-width: 0; }
+.schema-group > .disclosure { border-bottom: 1px solid var(--line); }
+.schema-group summary { overflow-wrap: anywhere; }
+@media print { .star.db { min-width: 0; } .schema-box { overflow: visible; } }
+@media print { .step-cards { display: block; } .step-cards > li + li { margin-top: 6px; } }
+/* On a phone each entry is stacked (styles/ui.css), with the words the column heads had. */
+@media screen and (max-width: 599px) {
+  .audit td:nth-child(2)::before { content: 'Who: '; }
+  .audit td:nth-child(3)::before { content: 'Action: '; }
+  .audit td:nth-child(4)::before { content: 'On: '; }
+  .audit tbody td:last-child { font-size: 14px; color: var(--ink); }
+  .columns td:nth-child(2)::before { content: 'Type: '; }
+  .columns td:nth-child(3)::before { content: 'Key: '; }
+  .columns td:nth-child(4)::before { content: 'Empty allowed: '; }
+  .stack.columns tbody td:nth-child(3):empty { display: none; }
+  .columns td { overflow-wrap: anywhere; }
+  .columns tbody td:last-child { font-size: 14px; color: var(--ink); }
+}

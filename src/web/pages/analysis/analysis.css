@@ -1,0 +1,159 @@
+/* Shared by the Simulation, Zones, Layout, Quality and Data pages. */
+.answer { font-size: 16px; font-weight: 650; }
+.answer-list { display: grid; gap: 8px; max-width: 85ch; margin: 0; padding-left: 20px; }
+/* A long note wraps beside its tag instead of pushing the tag onto a line of its own. */
+.analysis .panel-head > div:first-child:not(.actions) { flex: 1 1 320px; min-width: 0; }
+/* A long option must not widen the page: the field may shrink below its text. */
+.analysis .panel-head > .actions { min-width: 0; max-width: 100%; }
+.analysis .actions .field { grid-template-columns: minmax(0, 1fr); min-width: 0; max-width: 100%; }
+.analysis .actions select { width: 100%; }
+.prose { margin: 0; padding-left: 20px; max-width: 75ch; }
+.prose li + li { margin-top: 4px; }
+p.prose { padding-left: 0; }
+select { max-width: 100%; }
+.chart .mean-mark { stroke: var(--ink); stroke-width: 2; }
+
+/* The page scrolls; tables do not scroll inside it, below 1024 px too (styles/ui.css does it above). */
+.analysis .table-box { max-height: none; }
+
+@media (max-width: 599px) {
+  .analysis .panel { padding-inline: 12px; }
+  .analysis th, .analysis td { padding-inline: 5px; }
+  .analysis th { white-space: normal; }
+  /* The floor plan becomes a list: floor by floor, wing by wing. */
+  .plan, .plan :is(tbody, tr, th, td) { display: block; }
+  .plan thead { display: none; }
+  .plan th:first-child { width: auto; padding: 10px 0 4px; border: 0; }
+  .plan td { display: grid; grid-template-columns: 6em minmax(0, 1fr); column-gap: 8px; margin-bottom: 4px; }
+  .plan td > * { grid-column: 2; }
+  .plan td::before { content: attr(data-wing); grid-row: 1 / span 3; font-size: 12.5px; color: var(--ink-2); }
+
+  /* Each source is a small block: name, then kind and rows, then what it is. */
+  .sources :is(table, tbody) { display: block; }
+  .sources thead { display: none; }
+  .sources tr { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .sources td { display: block; padding: 0; border: 0; }
+  .sources td:first-child, .sources td:last-child { flex-basis: 100%; }
+  .sources td:first-child { font-weight: 650; }
+  .sources td:nth-child(3)::after { content: ' rows'; color: var(--ink-2); }
+}
+
+/* Two plans, or a plan and the flows, need the full width below this. */
+@media (max-width: 1199px) {
+  .analysis .plans { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Zones: what-if sliders */
+.sliders { display: grid; grid-template-columns: max-content minmax(0, 260px) max-content; gap: 6px 12px; align-items: center; }
+.sliders input { width: 100%; min-height: 24px; accent-color: var(--accent); }
+
+/* Layout: floor plan */
+.plan { table-layout: fixed; }
+.plan th:first-child { width: 7.5em; }
+.plan th { white-space: normal; }
+.plan td, .plan tbody tr:last-child > td:not(.moved) { border: 1px solid var(--line); overflow-wrap: break-word; }
+.plan td.zone-tint-green { background: color-mix(in srgb, var(--zone-green) 10%, var(--surface)); }
+.plan td.zone-tint-yellow { background: color-mix(in srgb, var(--zone-yellow) 14%, var(--surface)); }
+.plan td.zone-tint-red { background: color-mix(in srgb, var(--zone-red) 10%, var(--surface)); }
+.plan td.moved { border: 2px solid var(--ink); }
+
+/* Data and method: star schema */
+.star { display: block; width: 100%; max-width: 896px; height: auto; }
+.star rect { fill: var(--surface); stroke: var(--ink-2); }
+.star rect.fact { fill: var(--bg); stroke: var(--ink); stroke-width: 1.5; }
+.star text { fill: var(--ink); font-size: 13px; text-anchor: middle; }
+.star text.head { font-weight: 650; }
+
+@media print {
+  .no-print { display: none !important; }
+  .page { gap: 16px; }
+}
+
+/* Quality: who is still waiting, in one line above the figures. */
+.still { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: var(--radius-panel); background: var(--accent-soft); }
+.still .icon { margin-top: 3px; color: var(--accent); }
+.lead.note { max-width: 90ch; }
+.analysis .stat-detail { display: block; }
+@media (max-width: 599px) {
+  .stats.tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stats.tiles > .stat { min-width: 0; }
+  .stats.tiles > .stat:first-child { grid-column: 1 / -1; }
+  .stats.tiles .stat-icon { display: none; }
+  .stats.tiles > .stat .stat-body { --under-icon: 0px; }
+}
+
+/* Zones: the recalculated result. */
+.what-if { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--radius-panel); background: var(--bg); }
+
+/* Data and method: one part at a time on screen, all of them on paper. */
+.analysis > .part[hidden] { display: none; }
+@media print { .analysis > .part[hidden] { display: block; } }
+
+/* Zones: the five entries, which are also the filter of the plan. */
+.zone-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.zone-keys button {
+  display: grid; align-content: start; gap: 2px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--radius-panel);
+  background: var(--surface); text-align: left; font-size: 12.5px; color: var(--ink-2); cursor: pointer;
+}
+.zone-keys button:hover { border-color: var(--line-strong); }
+.zone-keys button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.zone-keys strong { font-size: 20px; line-height: 1.3; color: var(--ink); }
+.zone-key-name { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 650; color: var(--ink); }
+.zone-key-name .swatch { width: 14px; height: 14px; }
+
+/* Zones: the plan. Places are laid out in per cent of a wing of 30 by 22 metres. */
+.zone-plan { container-type: inline-size; display: grid; gap: 22px; }
+.zp-wings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 14px; border-radius: 4px; }
+.zp-wings h4 { margin: 0 0 4px; font-size: 13px; line-height: 20px; font-weight: 650; }
+.zp-box { position: relative; aspect-ratio: 30 / 22; background: var(--surface); }
+.zp-lifts { display: none; }
+@container (min-width: 960px) {
+  .zp-wings { grid-template-columns: 30fr 5fr 30fr 5fr 30fr; gap: 0; }
+  .zp-lifts { display: grid; place-items: center; margin: 24px 3px 0; font-size: 11.5px; line-height: 1.3; text-align: center; color: var(--ink-2); background: var(--pill-neutral); }
+}
+.zp-corridor { position: absolute; display: grid; place-items: center; font-size: 11.5px; color: var(--ink-2); background: var(--pill-neutral); }
+.zp-room, .zp-pass { position: absolute; margin: 0; padding: 0; border: 1.5px solid; border-radius: 0; cursor: default; overflow: hidden; print-color-adjust: exact; }
+.zp-room { --tone: var(--zone-green); border-color: color-mix(in srgb, var(--tone) 80%, #fff); background: color-mix(in srgb, var(--tone) 42%, #fff); color: var(--ink); }
+.zp-room.is-yellow { --tone: var(--zone-yellow); }
+.zp-room.is-red { --tone: var(--zone-red); }
+/* A dynamic room keeps its yellow ground; the red lies over it and fades, and the stripes lie on top. */
+.zp-room.dynamic { border: 2px solid var(--zone-dynamic); }
+.zp-room.dynamic::before, .zp-room.dynamic::after { content: ''; position: absolute; inset: 0; }
+.zp-room.dynamic::before { background: color-mix(in srgb, var(--zone-red) 48%, #fff); opacity: 0; transition: opacity 600ms; }
+.zp-room.dynamic.now-red::before { opacity: 1; }
+.zp-room.dynamic::after { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--zone-dynamic) 45%, transparent) 0 3px, transparent 3px 11px); }
+.zp-words { position: absolute; z-index: 1; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11.5px; line-height: 1.25; text-align: center; }
+.zp-words b { font-weight: 650; letter-spacing: -0.02em; }
+.zp-room.dynamic .zp-words > * { padding: 0 3px; background: rgb(255 255 255 / 0.72); }
+/* The words keep clear of the anteroom on the corridor side. */
+.zp-room.is-red.side-N .zp-words { bottom: 22%; }
+.zp-room.is-red.side-S .zp-words { top: 22%; }
+.zp-pass { z-index: 2; border-color: #fff; border-width: 0 1px; background: var(--zone-transition); color: #fff; font-size: 15px; line-height: 1; }
+.zp-word { position: absolute; top: 40.9%; height: 18.2%; display: grid; place-items: center; padding: 0 5px; font-size: 11.5px; color: var(--ink); }
+.zp-run { position: absolute; z-index: 3; display: grid; place-items: center; pointer-events: none; }
+.zp-run > span { padding: 0 6px; font-size: 11.5px; line-height: 1.3; color: #fff; background: var(--zone-transition); }
+:is(.zp-room, .zp-pass):is(:hover, :focus-visible) { z-index: 4; outline: 2px solid var(--ink); outline-offset: 0; }
+:is(.zp-room, .zp-pass).dim { opacity: 0.16; }
+/* The place one stands on with the keyboard stays readable. */
+:is(.zp-room, .zp-pass).dim:is(:hover, :focus-visible) { opacity: 0.75; }
+.zone-plan:has(.zp-pass.dim) :is(.zp-run, .zp-word) { opacity: 0.16; }
+
+/* Zones: the way from green to red. */
+.zone-way { display: grid; grid-template-columns: 3fr 2fr 3fr 2fr 3fr; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.zone-way li { padding: 10px 12px; border-top: 4px solid var(--way); background: var(--bg); }
+.zone-way p { margin: 4px 0 0; font-size: 13px; color: var(--ink-2); }
+.way-green { --way: var(--zone-green); }
+.way-yellow { --way: var(--zone-yellow); }
+.way-red { --way: var(--zone-red); }
+.way-transition { --way: var(--zone-transition); }
+@media (max-width: 899px) { .zone-way { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 599px) {
+  .zone-keys { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .zone-keys button { padding: 10px 12px; }
+  .zone-keys button:first-child { grid-column: 1 / -1; }
+}
+@media print {
+  .zp-wings { break-inside: avoid; }
+  /* A long panel may be cut between pages, but this one is read as one row: heading, note and the five steps. */
+  .panel:has(> .zone-way) { break-inside: avoid; }
+}

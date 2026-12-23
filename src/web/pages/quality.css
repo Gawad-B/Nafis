@@ -1,0 +1,4 @@
+/* Quality: the words above the ring name its cohort and window. */
+.cohort { font-weight: 650; }
+/* These labels are one line each, so no second line is kept for them. */
+.analysis .stats.tiles > .stat .stat-label { min-height: 0; }

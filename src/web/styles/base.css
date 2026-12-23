@@ -1,0 +1,184 @@
+/* Element defaults, the two shells, layout helpers and print. */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 15px/1.5 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 24px; line-height: 1.25; font-weight: 700; }
+h2 { font-size: 16px; line-height: 1.4; font-weight: 700; }
+h3 { font-size: 15px; font-weight: 650; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+input, select, textarea, button { font: inherit; color: inherit; }
+input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea {
+  background: var(--surface);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-control);
+  padding: 4px 10px;
+  transition: border-color var(--ease);
+}
+input:not([type='checkbox'], [type='radio'], [type='range']), select { min-height: 34px; }
+input:not([type='checkbox'], [type='radio'], [type='range']):hover:not(:disabled), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: var(--ink-2); }
+input[type='checkbox'], input[type='radio'], input[type='range'] { accent-color: var(--accent); }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.icon { flex: none; }
+
+/* Layout helpers for pages */
+.muted { color: var(--ink-2); }
+.nowrap { white-space: nowrap; }
+.num { text-align: right; white-space: nowrap; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.field { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.field > input, .field > select, .field > textarea { font-size: 15px; color: var(--ink); }
+.field > .segmented { font-size: 14px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 12px; }
+.grid-2, .grid-3 { display: grid; gap: 16px; }
+.grid-2 > *, .grid-3 > * { min-width: 0; }
+.grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* Dashboards: one white sheet on the frame. Below 1024 px the window scrolls and there is no frame. */
+.dashboard { min-height: 100vh; background: var(--surface); }
+.sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  min-height: 100vh;
+  background: var(--surface);
+}
+.topbar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: var(--bar-height);
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.hospital-name { font-weight: 700; font-size: 16px; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 20px; margin-left: auto; }
+.clock, .role, .speed { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.clock .segmented, .role .segmented { font-size: 14px; }
+.clock > .btn { min-width: 84px; }
+.clock-time { min-width: 13.5em; text-align: right; font-weight: 600; }
+.bar-label, .bar-messages { font-size: 13px; color: var(--ink-2); }
+.bar-messages:empty { display: none; }
+.bar-messages { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.bar-error { color: var(--danger); }
+
+.nav { position: relative; display: flex; flex-wrap: wrap; gap: 0 12px; padding: 6px 10px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.nav-group { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.nav-head { padding: 0 10px; font-size: 12.5px; line-height: 1.6; font-weight: 600; color: var(--ink-2); }
+.nav ul { display: flex; flex-wrap: wrap; gap: 2px; list-style: none; margin: 0; padding: 0; }
+
+/* The clock and the demo role are two groups. Only on the dashboards: the 3D view has its own floating cards. */
+.dashboard .topbar .role { align-self: stretch; padding-left: 16px; border-left: 1px solid var(--line-strong); }
+/* On a phone the clock has a line of its own, and the hairline lies above it. */
+@media (max-width: 600px) {
+  .dashboard .topbar .role { align-self: center; padding-left: 0; border-left: 0; }
+  .dashboard .topbar .clock { padding-top: 8px; border-top: 1px solid var(--line-strong); }
+}
+.nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color var(--ease), color var(--ease);
+}
+.nav a .icon { color: var(--ink-2); transition: color var(--ease); }
+.nav a:hover { background: var(--bg); }
+.nav a[aria-current='page'], .nav a[aria-current='page'] .icon { color: var(--accent); }
+.nav a[aria-current='page'] { font-weight: 650; }
+/* The tint slides to the current item; until it is measured the item carries it itself. */
+.nav:not([data-slid]) a[aria-current='page'] { background: var(--accent-soft); }
+.nav[data-slid] a[aria-current='page']:hover { background: transparent; }
+.nav > .slide-mark { border-radius: var(--radius-control); background: var(--accent-soft); }
+.nav-count { margin-left: auto; min-width: 20px; padding: 0 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink-2); font-size: 12px; font-weight: 600; text-align: center; }
+
+.content { position: relative; min-width: 0; padding: 16px; background: var(--bg); }
+.content:focus { outline: none; }
+
+/* Sliding marks: nav tint, tab underline, segmented thumb. Placed by ui/motion.ts. */
+.slide-mark { position: absolute; top: 0; left: 0; pointer-events: none; }
+
+@media (max-width: 1023px) {
+  /* Room for the top bar and for a table head stuck under it. */
+  html:has(.dashboard) { scroll-padding-top: calc(var(--bar-now, var(--bar-height)) + 48px); }
+  .dashboard .topbar { position: sticky; top: 0; z-index: 5; }
+  .grid-2, .grid-3 { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 1024px) {
+  .dashboard { height: 100vh; height: 100dvh; min-height: 0; padding: 12px; overflow: hidden; background: var(--frame); }
+  .sheet {
+    height: 100%;
+    min-height: 0;
+    grid-template-columns: 196px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 0 0 6px rgb(255 255 255 / 0.5), 0 14px 36px rgb(40 70 110 / 0.16);
+  }
+  .nav { display: block; min-height: 0; overflow-y: auto; padding: 14px 10px; border-bottom: 0; border-right: 1px solid var(--line); }
+  .nav ul { display: grid; }
+  .nav-group { display: block; }
+  .nav-group + .nav-group { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .nav-head { margin-bottom: 4px; }
+  /* The only scroll area. --bar-now is 0 here, so what pages stick to the top stays just under the bar. */
+  /* The scroll padding keeps a focused row or a jump target clear of a stuck table head. */
+  .content { --bar-now: 0px; --content-pad: 24px; --content-foot: 40px; min-height: 0; overflow: auto; padding: var(--content-pad) 24px var(--content-foot); scroll-padding-top: 48px; }
+}
+
+/* Hospital page */
+.hospital { position: fixed; inset: 0; background: var(--bg); overflow: hidden; }
+.hospital-canvas { position: absolute; inset: 0; }
+.topbar-clear { position: absolute; inset: 0 0 auto; align-items: flex-start; background: transparent; border: 0; padding: 10px 12px; pointer-events: none; }
+/* White floating bars. Only they take clicks, so the scene can be dragged between them. */
+.topbar-clear .float-home,
+.topbar-clear .clock,
+.topbar-clear .role,
+.topbar-clear .bar-messages {
+  pointer-events: auto;
+  background: rgb(255 255 255 / 0.96);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-float);
+}
+.topbar-clear .clock, .topbar-clear .role, .topbar-clear .bar-messages { min-height: 46px; padding: 5px 10px; }
+.topbar-clear .float-home { min-height: 46px; padding: 0 16px; color: var(--accent); font-weight: 700; }
+.topbar-clear .hospital-name { align-self: center; }
+.topbar-clear .clock-time { min-width: 0; }
+
+@media print {
+  html, body { height: auto; }
+  body { background: #fff; }
+  .topbar, .nav, .chart-toggle, .drawer { display: none !important; }
+  .dashboard, .sheet { display: block; height: auto; min-height: 0; overflow: visible; padding: 0; background: #fff; box-shadow: none; border-radius: 0; }
+  .content { overflow: visible; padding: 0; background: #fff; }
+  .panel, .stat { box-shadow: none; }
+  .table-box { max-height: none !important; overflow: visible !important; }
+  .jump-nav, .chips, .search-field { display: none !important; }
+  * { print-color-adjust: exact; }
+}

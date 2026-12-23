@@ -1,0 +1,22 @@
+/* Equipment: the cards of "In use by type" are toggle buttons for the table. */
+.devices > li.device { display: flex; padding: 0; background: none; }
+.device > button {
+  display: flex; flex-direction: column; width: 100%; padding: 12px 14px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-panel); background: var(--bg); text-align: left; cursor: pointer;
+}
+.device > button:hover { border-color: var(--control-line); }
+/* A thicker ring as well as the tint, so the choice does not rest on colour. */
+.device > button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+/* A smaller ring leaves the name its line, and its track is seen on the tinted card. */
+.device .gauge { align-items: flex-start; gap: 8px; }
+.device .gauge svg { width: 84px; }
+.device .gauge-words span { display: block; line-height: 1.35; }
+.device .gauge path:not(.draw) { stroke: var(--line-strong); }
+.device .note { margin-top: auto; padding-top: 2px; }
+.showing { font-weight: 650; }
+.showing .pick { min-height: 24px; font-weight: 650; }
+
+@media print {
+  .devices > li.device { display: inline-block; }
+  .showing .pick { display: none; }
+}

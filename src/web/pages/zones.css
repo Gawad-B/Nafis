@@ -1,0 +1,33 @@
+/* Zones only. Loaded after analysis/analysis.css, which holds the plan itself. */
+
+.zone-band { font-weight: 650; }
+.zone-way .zone-band { color: var(--ink); }
+
+/* The inspector: all places in one cell, one of them seen. */
+.zp-floor > h3 { margin-bottom: 4px; }
+.zp-inspect { display: grid; margin-bottom: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); font-size: 13px; line-height: 1.45; }
+.zp-inspect > * { grid-area: 1 / 1; min-width: 0; visibility: hidden; }
+.zp-inspect > .shown { visibility: visible; }
+.zp-names { display: none; }
+
+/* On a phone a floor is taller than the window: the chosen room's words stay under the top bar. */
+@media screen and (max-width: 599px) {
+  .zp-inspect.on { position: sticky; top: var(--bar-now, var(--bar-height)); z-index: 5; }
+  .zp-inspect.on ~ .zp-wings :is(.zp-room, .zp-pass) { scroll-margin-top: 18em; }
+}
+
+/* The list of departments, and "What if" for the chosen one beside it where there is width for both. */
+.zone-scores { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.zone-scores > * { min-width: 0; }
+/* A grid, so that the card in it is as high as the one beside it. */
+@media screen { .zone-scores > .no-print { display: grid; grid-template-columns: minmax(0, 1fr); } }
+@media screen and (min-width: 1340px) {
+  .zone-scores { grid-template-columns: minmax(0, 1fr) 310px; }
+  .zone-scores th { white-space: normal; }
+  .zone-scores :is(th, td) { padding-inline: 6px; }
+}
+
+@media print {
+  .zp-inspect { display: none; }
+  .zp-names { display: block; margin: 4px 0 0; font-size: 11px; color: var(--ink-2); }
+}

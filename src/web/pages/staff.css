@@ -1,0 +1,30 @@
+/* Staff: the shift table grouped by ward, and the accent of a short shift. */
+.gap-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.gaps th.group { padding-block: 6px; white-space: normal; }
+.gaps tbody + tbody th.group { border-top: 1px solid var(--line); }
+.gaps tr > :first-child { padding-left: 10px; }
+.gaps .ward {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; min-height: 32px; padding: 0;
+  border: 0; background: none; font-weight: 650; text-align: left; cursor: pointer;
+}
+.gaps .ward .muted { font-weight: 400; }
+
+/* A left bar and a faint ground beside the pill, which says it in words. */
+.gaps tr.deficit > * { background: color-mix(in srgb, var(--pill-warning) 40%, var(--surface)); }
+.gaps tr.deficit > :first-child { box-shadow: inset 3px 0 0 var(--pill-warning-ink); }
+.gaps tr.severe > * { background: color-mix(in srgb, var(--pill-bad) 40%, var(--surface)); }
+.gaps tr.severe > :first-child { box-shadow: inset 3px 0 0 var(--pill-bad-ink); }
+
+/* All five columns on a phone; the pill of a short shift takes two lines. */
+@media screen and (max-width: 599px) {
+  .gaps :is(th, td) { padding-inline: 3px; }
+  .gaps thead th { font-size: 12px; }
+  .gaps td .pill { padding-inline: 6px; border-radius: 10px; white-space: normal; }
+  .gaps td.nowrap { white-space: normal; }
+}
+
+/* On paper every ward is open. */
+@media print {
+  .gap-tools { display: none; }
+  .gaps tbody tr[hidden] { display: table-row !important; }
+}

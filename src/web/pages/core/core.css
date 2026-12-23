@@ -1,0 +1,146 @@
+/* Shared by Overview, Bed queue, Patients, Staff and Equipment. */
+.sub { display: block; font-size: 13px; color: var(--ink-2); }
+.over { font-weight: 650; color: var(--ink); }
+.lead { max-width: 80ch; }
+
+/* The one line that explains empty beds beside a full queue. */
+.approval { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border-radius: var(--radius-panel); background: var(--pill-warning); color: var(--pill-warning-ink); }
+.approval > span { flex: 1; min-width: min(260px, 100%); }
+.approval a { font-weight: 700; color: inherit; white-space: nowrap; }
+
+.trend { padding-block: 14px; }
+.trend-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px; }
+.trend-row > div { flex: 1; min-width: min(280px, 100%); }
+/* Four figures in a half-width panel read as two by two. */
+.stats.pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stats.pairs > .stat { min-width: 0; }
+.stats.pairs .stat-icon { display: none; }
+.stats.pairs .stat-body { --under-icon: 0px; }
+
+/* Occupied, cleaning and free beds as one thin bar; the numbers beside it carry the values. */
+.bed-bar { display: flex; gap: 2px; width: 100%; min-width: 80px; height: 10px; margin-top: 6px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.bed-bar i { display: block; height: 100%; }
+.meter i { background: var(--accent); }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-2); }
+.keys span { display: inline-flex; align-items: center; gap: 6px; }
+
+th.group { position: static; padding-top: 14px; color: var(--ink); font-size: 14px; text-align: left; }
+tbody th[scope='row'] { position: static; color: var(--ink); font-size: 15px; font-weight: 400; white-space: normal; }
+
+/* Long lists scroll with the page, not inside their panel, below 1024 px too (styles/ui.css does it above). */
+.flow .table-box { max-height: none; }
+
+.resource-line { display: flex; justify-content: space-between; gap: 8px; }
+.resource-line + .bed-bar { margin-top: 2px; height: 6px; }
+
+.settings .toolbar { align-items: center; gap: 8px 24px; }
+.settings .field { display: flex; align-items: center; gap: 8px; }
+.settings { padding-block: 10px; gap: 6px; }
+
+/* Sits in the gaps above and below it, so the space kept for it is not a hole in the panel. */
+.held { margin-block: -9px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+/* Keeps its space while there is nothing to say. */
+.held.idle { visibility: hidden; }
+/* The next page is on its way: the old rows stay, dimmed. */
+.stale > .table-box { opacity: 0.55; }
+.roster-end { display: flex; gap: 10px; align-items: flex-start; max-width: 90ch; padding: 12px 16px; border-radius: var(--radius-panel); background: var(--accent-soft); }
+.roster-end .icon { margin-top: 2px; color: var(--accent); }
+.queue-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 24px; align-items: start; }
+.queue-split > * { min-width: 0; }
+.queue-split > .panel { align-self: stretch; }
+.queue-list { font-size: 14px; }
+.queue-list .sub { white-space: nowrap; }
+.queue-list .pill { margin-top: 2px; }
+.sticky { position: sticky; top: calc(var(--bar-now, var(--bar-height)) + 12px); }
+.pick { margin-block: -3px; padding: 3px 0; border: 0; background: none; color: var(--accent); font-weight: 650; text-decoration: underline; cursor: pointer; white-space: nowrap; }
+.compact th, .compact td { padding: 6px; }
+
+.detail { display: grid; gap: 14px; }
+.detail ul, .detail ol { margin: 0; padding-left: 18px; }
+.facts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 12px; margin: 0; }
+.facts dt { color: var(--ink-2); }
+.facts dd { margin: 0; }
+.choose { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.choose select, .choose textarea { width: 100%; }
+.notice.beside { margin-bottom: 12px; background: var(--surface); }
+.notice { padding: 8px 12px; border: 1px solid var(--accent); border-radius: var(--radius-control); }
+.part-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.drawer section .facts, .drawer section > p + p, .stays { margin-top: 8px; }
+.drawer section + section { padding-top: 14px; border-top: 1px solid var(--line); }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.devices li { min-width: 0; padding: 12px 14px; border-radius: var(--radius-panel); background: var(--bg); }
+.check { display: inline-flex; align-items: center; gap: 6px; padding: 5px 0; }
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+@media (max-width: 1199px) {
+  .staff-split { grid-template-columns: minmax(0, 1fr); }
+}
+/* The list and its explanation need about 1,000 px side by side. */
+@media (max-width: 1199px) {
+  .sticky { position: static; }
+  .queue-split { grid-template-columns: minmax(0, 1fr); }
+}
+
+.compact tbody tr:last-child > th { border-bottom: 0; }
+
+/* On a phone the key figures sit two by two, and the queue keeps its suggestion in view. */
+@media (max-width: 599px) {
+  .stats.tight { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stats.tight > .stat { min-width: 0; }
+  .stats.tight .stat-icon { display: none; }
+  .stats.tight > .stat .stat-body { --under-icon: 0px; }
+  .stats.tight > .stat:nth-child(5):last-child { grid-column: 1 / -1; }
+  .queue-split .panel { padding-inline: 12px; }
+  .queue-list { font-size: 13px; }
+  .queue-list th:nth-child(3), .queue-list td:nth-child(3) { display: none; }
+  .queue-list th, .queue-list td { padding: 6px 4px; }
+  .queue-list .acuity, .queue-list .sub, .queue-list th { white-space: normal; }
+  .queue-list .acuity { gap: 4px; }
+  .queue-list .pill { padding-inline: 6px; gap: 3px; }
+  .queue-list td:last-child { white-space: normal; }
+  .wards th, .wards td { padding-inline: 4px; font-size: 13px; }
+  .wards th { white-space: normal; }
+  .wards th:is(:nth-child(2), :nth-child(6)), .wards td:is(:nth-child(2), :nth-child(6)) { display: none; }
+}
+/* A patient is three short lines on a phone: code and status, who, where. The rest is in the record. */
+/* Beside the menu there is no room for eight wide columns. */
+@media screen and (min-width: 600px) and (max-width: 1199px) {
+  .patient-list :is(th, td) { padding-inline: 5px; }
+  .patient-list :is(th, .acuity) { white-space: normal; }
+}
+/* Narrower still, the diagnosis code and the arrival are left to the full record, as on a phone. */
+@media screen and (min-width: 600px) and (max-width: 767px) {
+  .patient-list :is(th, td):is(:nth-child(5), :nth-child(6)) { display: none; }
+}
+@media screen and (max-width: 599px) {
+  .patient-list :is(table, tbody) { display: block; }
+  .patient-list thead { display: none; }
+  .patient-list tr { display: grid; grid-template-columns: auto auto 1fr; gap: 0 10px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); }
+  .patient-list tbody tr td { display: block; padding: 0; border: 0; text-align: left; font-size: 13px; }
+  .patient-list tbody tr td:nth-child(1) { grid-area: 1 / 1 / 2 / 3; font-size: 15px; }
+  .patient-list tbody tr td:nth-child(7) { grid-area: 1 / 3; justify-self: end; }
+  .patient-list tbody tr td:nth-child(2) { grid-area: 2 / 1; }
+  .patient-list tbody tr td:nth-child(2)::after { content: ' years'; }
+  .patient-list tbody tr td:nth-child(3) { grid-area: 2 / 2; }
+  .patient-list tbody tr td:nth-child(4) { grid-area: 2 / 3; justify-self: end; }
+  .patient-list tbody tr td:nth-child(8) { grid-area: 3 / 1 / 4 / 4; color: var(--ink-2); }
+  .patient-list tbody tr td:is(:nth-child(5), :nth-child(6)) { display: none; }
+
+  /* Stacked rows (styles/ui.css): the words the column heads had. */
+  .decisions td:nth-child(2)::before { content: 'Decided by: '; }
+  .decisions tbody td:nth-child(4) { font-size: 14px; color: var(--ink); }
+  .targets td:nth-child(2)::before { content: 'Current: '; }
+  .targets td:nth-child(3)::before { content: 'Target: '; }
+  .targets td:nth-child(4)::before { content: 'Gap: '; }
+  .device-list td:nth-child(4)::before { content: 'Risk class: '; }
+  .device-list td:nth-child(6)::before { content: 'Next service: '; }
+  .device-list .sub { display: inline-block; margin-left: 6px; }
+}
+.devices .gauge-words strong { white-space: nowrap; }
+
+/* As a grid the whole list of devices jumps to the next page and leaves the first one empty. */
+@media print {
+  .devices { display: block; }
+  .devices li { display: inline-block; width: 47%; margin: 0 1% 10px 0; vertical-align: top; }
+}

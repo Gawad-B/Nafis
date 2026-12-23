@@ -1,0 +1,65 @@
+/*
+ * All movement. Every entrance uses fill "backwards", so the resting style is the plain one:
+ * if an animation never runs (print, reduced motion, hidden tab) the content is simply there.
+ * Only transform, opacity and stroke offsets move.
+ */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes slide-in { from { opacity: 0; transform: translateX(12px); } }
+@keyframes draw {
+  from { stroke-dasharray: 1 1; stroke-dashoffset: 1; }
+  to { stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+}
+@keyframes grow-x { from { transform: scaleX(0); } }
+
+/* Selection slides. data-slid is set after the first placement, so nothing slides on arrival. */
+[data-slid] > .slide-mark { transition: transform var(--t-control) var(--ease-out); }
+
+/* Blocks enter in steps: a page, a changed tab panel or any .steps wrapper, and a drawer's content. */
+.page > :not(dialog, .stats), .stats > *, .steps > :not(dialog), .drawer-body > * {
+  animation: rise var(--t-block) var(--ease-out) backwards;
+}
+.drawer-body > * { animation-delay: 120ms; }
+/* A tab part enters each time it is chosen; on paper and with reduced motion it is simply there. */
+.tab-part:not([hidden]) { animation: rise var(--t-block) var(--ease-out) backwards; }
+:is(.page, .steps, .stats) > :nth-child(2) { animation-delay: 60ms; }
+:is(.page, .steps, .stats) > :nth-child(3) { animation-delay: 120ms; }
+:is(.page, .steps, .stats) > :nth-child(4) { animation-delay: 180ms; }
+:is(.page, .steps, .stats) > :nth-child(5) { animation-delay: 240ms; }
+:is(.page, .steps, .stats) > :nth-child(6) { animation-delay: 300ms; }
+:is(.page, .steps, .stats) > :nth-child(7) { animation-delay: 360ms; }
+:is(.page, .steps, .stats) > :nth-child(n+8) { animation-delay: 420ms; }
+.drawer-body > :nth-child(2) { animation-delay: 180ms; }
+.drawer-body > :nth-child(3) { animation-delay: 240ms; }
+.drawer-body > :nth-child(n+4) { animation-delay: 300ms; }
+
+/* A row that appears after its table did. */
+tr.row-new { animation: fade var(--t-block) var(--ease-out) backwards; }
+
+/* Dialogs and drawers. */
+.drawer[open] { animation: slide-in var(--t-control) var(--ease-out) backwards; }
+.drawer[open]::backdrop { animation: fade var(--t-control) ease backwards; }
+
+/* Charts draw once: .drawing is on a chart only for its first moments. */
+.drawing .draw { animation: draw var(--t-draw) var(--ease-out) 80ms backwards; }
+.drawing .late { animation: fade var(--t-block) ease 600ms backwards; }
+.drawing .bar { transform-box: fill-box; transform-origin: 0 50%; animation: grow-x 600ms var(--ease-out) calc(80ms + var(--i, 0) * 40ms) backwards; }
+/* Intervals open from the mean; the origin is set on each line. */
+.drawing .span { transform-box: view-box; animation: grow-x 600ms var(--ease-out) calc(120ms + var(--i, 0) * 40ms) backwards; }
+/* Donut parts sweep one after another; each sets its own delay and length. */
+.drawing .sweep { animation: draw var(--t-draw) linear backwards; }
+/* Sparkline: a clip opens from the left. */
+.drawing .wipe { animation: grow-x var(--t-draw) var(--ease-out) 120ms backwards; }
+
+/* A tab that is not being looked at: jump to the end instead of waiting to play (ui/motion.ts). */
+html[data-still] *, html[data-still] *::before, html[data-still] *::after {
+  animation-delay: -10s !important;
+  animation-duration: 1ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after, *::backdrop { transition: none !important; animation: none !important; }
+}
+@media print {
+  *, *::before, *::after, *::backdrop { transition: none !important; animation: none !important; }
+}
