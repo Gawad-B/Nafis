@@ -1,0 +1,219 @@
+/* The overlay on the 3D hospital: solid white panels with one soft shadow. */
+.hv {
+  --overlay-top: var(--bar-height);
+  --overlay-bottom: 110px;
+  --floor-row: 36px;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--ink);
+}
+.hv-canvas { position: absolute; inset: 0; }
+.hv-canvas canvas { display: block; touch-action: none; cursor: grab; }
+.hv-canvas canvas:focus-visible { outline-offset: -3px; }
+
+.hv-loading { position: absolute; inset: 45% 16px auto; text-align: center; color: var(--ink-2); }
+.hv-message { display: grid; gap: 10px; align-content: center; justify-items: center; padding: 24px; text-align: center; }
+.hv-message p { max-width: 46ch; }
+
+.hv-title, .hv-floors, .hv-modes, .hv-legend, .hv-panel, .hv-card, .hv-caption, .hv-deptlist ul {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-float);
+}
+
+.hv-title { position: absolute; top: calc(var(--overlay-top) + 10px); left: 12px; max-width: 390px; padding: 12px 16px; animation: rise var(--t-block) var(--ease-out) backwards; }
+.hv-title h1 { font-size: 21px; }
+.hv-live { display: flex; flex-wrap: wrap; column-gap: 14px; margin-top: 4px; }
+.hv-live b { font-weight: 700; }
+.hv-note { margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+.hv-with-panel .hv-title { display: none; }
+
+/* Pins fade in and out; the hidden ones cannot be clicked or focused. */
+.hv-pins { position: absolute; inset: 0; pointer-events: none; }
+.hv-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  opacity: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgb(16 40 60 / 0.18);
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: opacity var(--t-control) ease, visibility var(--t-control), background-color var(--ease), color var(--ease);
+}
+.hv-pin.hv-shown { visibility: visible; opacity: 1; }
+.hv-pin b { font-weight: 700; }
+.hv-pin b:empty { display: none; }
+.hv-pin i, .hv-legend i, .hv-status i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.hv-pin:hover, .hv-pin:focus-visible { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.hv-touring .hv-pins { display: none; }
+
+.hv-card { position: absolute; z-index: 3; display: grid; gap: 4px; min-width: 180px; padding: 10px 12px; pointer-events: none; transform: translate(-50%, calc(-100% - 20px)); animation: fade var(--t-hover) ease backwards; }
+.hv-card dl { display: grid; grid-template-columns: 1fr auto; gap: 1px 16px; margin: 0; }
+.hv-card dt { color: var(--ink-2); }
+.hv-card dd { margin: 0; text-align: right; font-weight: 600; }
+.hv-roomtip { min-width: 0; gap: 0; transform: translate(14px, 14px); white-space: nowrap; }
+.hv-roomtip.hv-flip { transform: translate(calc(-100% - 14px), 14px); }
+
+.hv-deptlist { position: absolute; top: calc(var(--overlay-top) + 10px); left: 12px; z-index: 4; }
+.hv-deptlist:not(:focus-within) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.hv-deptlist ul { list-style: none; margin: 0; padding: 6px; max-height: 70vh; overflow: auto; }
+.hv-deptlist button { width: 100%; padding: 3px 8px; border: 0; border-radius: var(--radius-control); background: none; text-align: left; cursor: pointer; }
+.hv-deptlist button:hover, .hv-deptlist button:focus-visible { background: var(--accent-soft); }
+
+/* Floor buttons: a soft grey track with a white thumb that slides to the chosen floor. */
+.hv-floors { position: absolute; top: 50%; right: 12px; transform: translateY(-50%); display: grid; grid-auto-rows: var(--floor-row); padding: 4px; background: var(--pill-neutral); }
+.hv-thumb {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  right: 4px;
+  height: var(--floor-row);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(16 40 60 / 0.12);
+  transform: translateY(calc(var(--at) * var(--floor-row)));
+  transition: transform var(--t-control) var(--ease-out);
+}
+.hv-floors button { position: relative; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--ink-2); text-align: left; font-weight: 600; cursor: pointer; transition: color var(--ease); }
+.hv-floors button:hover { color: var(--ink); }
+.hv-floors button[aria-pressed='true'] { color: var(--ink); font-weight: 700; }
+.hv-floors kbd { display: grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--line-strong); border-radius: 5px; font: 600 12px var(--font); }
+
+/* Bottom controls */
+.hv-bottom { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: max-content; max-width: calc(100% - 24px); }
+.hv-modes { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; padding: 6px; }
+.hv-legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; margin: 0; padding: 5px 12px; list-style: none; font-size: 13px; }
+.hv-legend li { display: flex; align-items: center; gap: 6px; }
+.hv-with-panel .hv-bottom { left: calc(50% + 184px); max-width: calc(100% - 390px); }
+
+.hv-caption { position: absolute; top: calc(var(--overlay-top) + 14px); left: 50%; transform: translateX(-50%); padding: 6px 16px; font-size: 17px; font-weight: 650; white-space: nowrap; }
+.hv-touring .hv-title { display: none; }
+
+/* Side panel: slides in 12 px and fades, then its blocks follow (.steps). */
+.hv-panel { position: absolute; top: calc(var(--overlay-top) + 10px); bottom: 12px; left: 12px; z-index: 2; display: flex; flex-direction: column; width: 356px; animation: hv-in var(--t-control) var(--ease-out) backwards; }
+.hv-panel-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 14px 16px 10px; border-bottom: 1px solid var(--line); }
+.hv-panel-head h2 { font-size: 19px; }
+.hv-panel-body { display: grid; gap: 10px; align-content: start; overflow-y: auto; padding: 14px 16px 18px; min-height: 0; }
+.hv-panel-body h3 { margin-top: 8px; }
+.hv-facts { display: grid; gap: 4px; margin: 0; }
+.hv-facts div { display: flex; justify-content: space-between; gap: 12px; }
+.hv-facts dt { color: var(--ink-2); }
+.hv-facts dd { margin: 0; text-align: right; }
+.hv-rows, .hv-plain { list-style: none; margin: 0; padding: 0; }
+.hv-rows { display: grid; gap: 4px; }
+.hv-row { display: grid; gap: 2px; width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); text-align: left; cursor: pointer; transition: background-color var(--ease), border-color var(--ease); }
+.hv-row:hover { background: var(--accent-soft); border-color: var(--accent); }
+.hv-row-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.hv-row-detail, .hv-muted { color: var(--ink-2); font-size: 13px; }
+.hv-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.hv-plain li { display: flex; flex-direction: column; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.hv-link { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
+.hv-actions { display: flex; flex-direction: column; gap: 6px; }
+@keyframes hv-in { from { transform: translateX(-12px); opacity: 0; } }
+
+@media (max-width: 1100px) {
+  .hv-title { max-width: 300px; }
+  .hv-title h1 { font-size: 19px; }
+}
+
+/* Phones: everything regroups at the bottom. */
+@media (max-width: 760px) {
+  .hv-title { left: 8px; right: 8px; max-width: none; padding: 8px 12px; }
+  .hv-title h1 { font-size: 17px; }
+  .hv-note { display: none; }
+  .hv-bottom { bottom: 8px; width: calc(100% - 16px); max-width: none; }
+  .hv-modes { gap: 6px; }
+  .hv-modes .segmented button { padding: 3px 8px; }
+  .hv-floors { top: auto; bottom: calc(var(--overlay-bottom) + 14px); left: 8px; right: 8px; transform: none; display: flex; justify-content: space-between; }
+  .hv-thumb { display: none; }
+  .hv-floors button { flex: 1; justify-content: center; min-height: var(--floor-row); padding: 0 2px; font-size: 13px; }
+  .hv-floors button[aria-pressed='true'] { background: var(--surface); }
+  .hv-floors kbd { display: none; }
+  .hv-floors button:first-of-type span { font-size: 0; }
+  .hv-floors button:first-of-type span::after { content: 'All'; font-size: 13px; }
+  .hv-panel { left: 8px; right: 8px; width: auto; top: 44%; bottom: calc(var(--overlay-bottom) + 58px); }
+  .hv-with-panel .hv-bottom { left: 50%; max-width: none; }
+  .hv-pin { padding: 2px 7px; font-size: 12px; }
+  /* The clock speed stays on the dashboards; here the bar has to stay short. */
+  .hospital .topbar-clear { gap: 6px; padding: 6px 8px; }
+  .hospital .topbar-clear .bar-label, .hospital .topbar-clear .speed { display: none; }
+  .hospital .topbar-clear .controls { display: contents; }
+  .hospital .topbar-clear .role { margin-left: auto; }
+  .hospital .topbar-clear .clock { order: 2; margin-left: auto; }
+}
+
+/* The title card already names the hospital. */
+.hospital .topbar-clear .hospital-name { display: none; }
+
+/* Moving a patient */
+.hv-moving .hv-pins { display: none; }
+.hv-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.hv-modes button[aria-pressed='true']:not(.segmented button) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.hv-panel summary { cursor: pointer; font-weight: 600; }
+.hv-rows li > .btn { margin: 6px 0 4px; }
+.hv-chosen .hv-row { border-color: var(--accent); background: var(--accent-soft); }
+.hv-late { color: var(--ink); font-weight: 600; }
+.hv-tag { padding: 0 8px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; }
+.hv-alert { padding: 8px 10px; border: 1px solid var(--line-strong); border-left: 3px solid var(--accent); border-radius: var(--radius-control); }
+.hv-setting { display: grid; gap: 8px; }
+.hv-setting .segmented { flex-wrap: wrap; justify-self: start; }
+.hv-suggested { position: absolute; top: 0; left: 0; visibility: hidden; padding: 2px 10px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 700; pointer-events: none; }
+.hv-floors .hv-count { margin-left: auto; min-width: 24px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-style: normal; font-size: 12px; text-align: center; }
+.hv-confirm, .hv-toast p { background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-panel); box-shadow: var(--shadow-float); }
+.hv-confirm { position: absolute; z-index: 5; left: 50%; top: 30%; display: grid; gap: 10px; width: 300px; padding: 14px 16px; animation: fade var(--t-control) ease backwards; }
+.hv-confirm h2 { font-size: 18px; }
+.hv-confirm textarea { width: 100%; resize: vertical; }
+.hv-toast { position: absolute; top: calc(var(--overlay-top) + 10px); left: 50%; z-index: 6; display: grid; gap: 6px; transform: translateX(-50%); width: max-content; max-width: min(620px, calc(100% - 24px)); }
+.hv-toast p { display: flex; align-items: center; gap: 10px; padding: 8px 12px; animation: rise var(--t-block) var(--ease-out) backwards; }
+
+@media (max-width: 760px) {
+  .hv-confirm { left: 8px !important; right: 8px; top: auto !important; bottom: calc(var(--overlay-bottom) + 14px); width: auto; }
+  .hv-floors .hv-count { margin-left: 3px; min-width: 0; padding: 0 4px; }
+}
+
+/* Focus is put on a panel or card so that it is read out; the ring belongs to the controls inside. */
+.hv-panel:focus, .hv-confirm:focus { outline: none; }
+
+
+/* ---------- Zones view ---------- */
+.hv-zone-labels { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.hv-zone-label {
+  position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; padding: 2px 8px; white-space: nowrap;
+  font-size: 12px; font-weight: 600; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 999px;
+}
+.hv-zone-label i { flex: none; width: 10px; height: 10px; border-radius: 3px; }
+.hv-zonekeys { gap: 4px; }
+.hv-zonekeys button {
+  display: flex; align-items: center; gap: 6px; padding: 3px 9px; font: inherit; color: inherit; background: none;
+  border: 1px solid transparent; border-radius: 999px; cursor: pointer;
+}
+@media (max-width: 760px) { .hv-legend { gap: 2px 9px; padding: 4px 8px; font-size: 12px; } }
+.hv-zonekeys .hv-rest { padding: 3px 4px; color: var(--ink-2); }
+.hv-zonekeys button:hover { border-color: var(--line-strong); }
+.hv-zonekeys button[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
+.hv-zonekeys i.hv-striped { background-image: repeating-linear-gradient(45deg, #2e1c94 0 2px, transparent 2px 5px); }
+
+/* ---------- The patient data has ended ---------- */
+.hv-ended {
+  position: absolute; top: calc(var(--overlay-top) + 14px); left: 50%; z-index: 4; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; width: max-content; max-width: min(560px, calc(100% - 24px));
+  padding: 8px 14px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-panel); box-shadow: var(--shadow-float);
+}
+.hv-ended p { margin: 0; font-weight: 600; }
+/* On a phone it sits above the row of floor buttons. */
+@media (max-width: 760px) { .hv-ended { top: auto; bottom: calc(var(--overlay-bottom) + 76px); } }
