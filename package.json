@@ -1,0 +1,43 @@
+{
+  "name": "nafis",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "db:up": "docker compose up -d --wait db",
+    "db:migrate": "tsx src/etl/migrate.ts",
+    "db:seed": "tsx src/etl/seed.ts",
+    "db:reset": "tsx src/etl/migrate.ts --reset && tsx src/etl/seed.ts",
+    "server": "tsx src/server/index.ts",
+    "dev:web": "vite",
+    "build": "vite build",
+    "start": "npm run build && npm run server",
+    "experiment": "tsx src/etl/run-experiment.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
+    "tsx": "^4.23.16"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
