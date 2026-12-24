@@ -10,7 +10,7 @@ reason. You watch it in a live 3D building or in normal dashboards, and a simula
 
 [![A short preview of the Nafis film: the hospital from outside, the floors, a bed being moved and the dashboards](docs/media/nafis-preview.webp)](docs/media/nafis.mp4)
 
-**[Watch the one-minute film, with sound](docs/media/nafis.mp4)** (MP4)
+**[Watch the one-minute film, with sound](https://drive.google.com/file/d/1fbtvllWmLkj2iVRj9-Gp00we_0ftsGkf/view?usp=sharing)** (MP4)
 
 | A floor, live | Infection risk zones | Moving a patient |
 |---|---|---|
