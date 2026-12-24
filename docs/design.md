@@ -1,6 +1,6 @@
 # Nafis, Smart Hospital Resource Management System: design
 
-BIF 412 final project, Idea 1.
+BIF 412 final project, Idea 1. The triage desk and its AI (Idea 3) were added later and have their own document: [triage](triage.md).
 
 ## 1. What it is
 
@@ -126,7 +126,7 @@ patient's current department, 0.1 per metre. Leaving a patient waiting costs `20
 **Autonomy level 2** (course: "act with approval"). In manual mode the system proposes and explains, the bed manager accepts or
 overrides with a written reason. The bed manager can also **transfer** a settled patient to another bed, with a reason, under the same hard rules; the
 simulations never do this. All of this works in the dashboards' queue and in the 3D view (transfer: 3D view only). In auto mode suggestions are applied and logged as `system`.
-Everything goes to `ops.audit_log`.
+Everything goes to `ops.audit_log`, and each row there is sealed with the one before it ([triage](triage.md), the log).
 
 ## 6. Engine
 
@@ -134,7 +134,7 @@ One deterministic engine (`src/core/engine.ts`) drives both the live hospital an
 minutes since the epoch. It is pure: no I/O, no `Date`, no `Math.random`. The server persists the events it returns and a
 snapshot in one transaction. The live view and suggestions come from the engine; every analysis reads PostgreSQL.
 
-Life of an admitted patient: ED arrival, provider contact (bay), bed request at `arrival + LOV - BOARDED`, assignment,
+Life of an admitted patient: ED arrival, triage (5 min, or when a person at the desk decides), provider contact (bay), bed request at `arrival + LOV - BOARDED`, assignment,
 stay, (ICU: second request while holding the ICU bed), discharge, 60 min cleaning, bed available. The first stay starts at
 assignment. The second phase starts at its request, because recovery goes on while the patient waits for the ward bed.
 
@@ -161,7 +161,7 @@ Layout: QAP over 12 slots, by swap local search, simulated annealing and genetic
 
 ## 9. Stack
 
-TypeScript everywhere, PostgreSQL 17 in Docker, Three.js. Added: React (dashboard screens), Fastify (API), Vite (build), `pg` (raw SQL,
+TypeScript everywhere, PostgreSQL 17 (its own private copy, or in Docker), Three.js. Added: React (dashboard screens), Fastify (API), Vite (build), `pg` (raw SQL,
 so queries stay visible), Vitest. No ORM and no chart library.
 
 Server binds to 127.0.0.1. The role switch (viewer / bed manager) is enforced on the server but is a demo

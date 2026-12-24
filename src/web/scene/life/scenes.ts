@@ -82,8 +82,8 @@ function free(world: World, person: Person, kind: Kind, more: (p: Place) => bool
     && !(kind === 'desk' && p.roomType === 'reception' && person.role !== 'clerk')
     // A shut-off laboratory is for its own staff, who do not leave it.
     && (p.island === undefined ? person.stop?.place.island === undefined : person.role === 'lab' && (!person.stop || person.stop.place.island === p.island))
-    // The emergency waiting room's chairs are for those the data counts.
-    && !(kind === 'seat' && p.roomType === 'waiting' && p.dept === 'ER' && !person.waiter) && more(p));
+    // The chairs of the emergency waiting room and of triage are for those the data counts.
+    && !(kind === 'seat' && (p.roomType === 'waiting' || p.roomType === 'triage') && p.dept === 'ER' && !person.waiter) && more(p));
 }
 
 /** A stop at a free place of that kind, or nothing. */
@@ -316,7 +316,10 @@ export function peopleOfFloor(world: World, redRooms: Set<number>) {
 export function applyLive(world: World, live: LiveState, before: LiveState | null) {
   world.cleaning = new Set(live.beds.filter((b) => b.status === 'cleaning').map((b) => b.bedId));
   for (const dept of live.departments) nursesOnDuty(world, dept.code, dept.nurses, !before);
-  if (world.floor === 0) waitingRoom(world, live.ed.waiting, !before);
+  if (world.floor === 0) {
+    waitingRoom(world, live.ed.waiting, !before);
+    triageDesk(world, live.ed.atTriage ?? 0, !before);
+  }
   if (!before) {
     // Errands of a time when the floor was last seen.
     for (const person of world.people) if (person.temp && !person.waiter && !person.hidden) vanish(person);
@@ -399,6 +402,52 @@ function waitingRoom(world: World, waiting: number, atOnce: boolean) {
       else leave(world, person);
     }
   });
+}
+
+/** A chair that is kept, and that somebody sits on or is on the way to. */
+const keptBy = (p: Person): Stop | undefined => p.queue.find((s) => s.kept) ?? (p.stop?.kept ? p.stop : undefined);
+
+/** From now on somebody has this chair for themselves. */
+function keep(world: World, person: Person, chair: Place, atOnce: boolean) {
+  const stop: Stop = { place: chair, secs: 1e9, kept: true };
+  drop(person);
+  chair.taken = true;
+  if (atOnce) {
+    if (person.stop && person.stop.place !== chair) person.stop.place.taken = false;
+    settle(world, person, stop);
+  } else {
+    person.queue = [stop];
+    // Somebody still on the way to another place goes on from there.
+    person.left = 0;
+  }
+}
+
+/** While a patient is at the triage desk, one of those who wait sits there, and a nurse of the department stands beside it. */
+function triageDesk(world: World, atDesk: number, atOnce: boolean) {
+  const inRoom = world.places.filter((p) => p.roomType === 'triage' && p.dept === 'ER');
+  const chair = inRoom.find((p) => p.kind === 'seat');
+  const desk = inRoom.find((p) => p.kind === 'stand' && p.staffOnly);
+  if (!chair || !desk) return;
+  const patient = world.people.find((p) => p.waiter && keptBy(p)?.place === chair);
+  const nurse = world.people.find((p) => p.role === 'nurse' && keptBy(p)?.place === desk);
+  if (atDesk > 0) {
+    // The first of the row, who is also the last to go home, so nobody is taken from the desk half way.
+    const next = patient ?? world.people.find((p) => p.waiter && keptBy(p));
+    if (next && next !== patient) keep(world, next, chair, atOnce);
+    const free = nurse ?? world.people.find((p) => p.role === 'nurse' && p.dept === 'ER' && !p.temp && !p.hidden && !p.follows);
+    if (free && free !== nurse && (!desk.taken || free.stop?.place === desk)) keep(world, free, desk, atOnce);
+    return;
+  }
+  if (patient) {
+    const [back] = sitDown(world, patient);
+    if (back?.kept) keep(world, patient, back.place, atOnce);
+  }
+  // Back to what nurses do.
+  if (nurse) {
+    drop(nurse);
+    if (nurse.stop?.place === desk) nurse.stop = { ...nurse.stop, kept: undefined };
+    nurse.left = 0;
+  }
 }
 
 const errandsRunning = (world: World) => world.people.filter((p) => p.temp && !p.waiter && p.role !== 'sitter' && !p.hidden).length;

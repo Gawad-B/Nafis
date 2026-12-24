@@ -13,7 +13,7 @@ import { describeDiagnosis } from '../src/web/pages/core/diagnosis';
 import { tinyModel } from './helpers';
 
 const ready = await pool.query('SELECT 1').then(() => true, () => false);
-if (!ready) console.warn('ui-lists.test: no PostgreSQL (npm run db:up), route tests skipped');
+if (!ready) console.warn('ui-lists.test: no PostgreSQL (npm run db:start), route tests skipped');
 afterAll(() => pool.end());
 
 const MIGRATIONS = new URL('../db/migrations/', import.meta.url);
@@ -85,7 +85,7 @@ describe.skipIf(!ready)('filters of the patient list', () => {
     })));
 
     app = Fastify({ ajv: { customOptions: { removeAdditional: false } } });
-    recordRoutes(app, { state: () => ({ nowIso: '2026-03-02T00:00:00' }) } as unknown as LiveHospital, db as unknown as Pool);
+    recordRoutes(app, { state: () => ({ nowIso: '2026-03-02T00:00:00' }), triageQueue: async () => [] } as unknown as LiveHospital, db as unknown as Pool);
   }, 60_000);
   afterAll(async () => {
     await app?.close();

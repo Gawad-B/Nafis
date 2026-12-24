@@ -161,7 +161,7 @@ export function violations(model: HospitalModel, cases: CareCase[], roster: Nurs
     } else if (e.kind === 'cleaning') {
       if (held.has(e.bedId)) fail(`cleaning an occupied bed ${e.bedId}`);
       cleaning.set(e.bedId, e.untilMin);
-    } else {
+    } else if (e.kind === 'bed_ready') {
       if (cleaning.get(e.bedId) !== e.t) fail(`bed ${e.bedId} ready at the wrong time`);
       cleaning.delete(e.bedId);
     }

@@ -1,0 +1,19 @@
+/* AI control. */
+.ladder { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 0; padding: 0; list-style: none; }
+/* Four steps that rise from left to right: the filled line goes as far as the AI may. */
+.rung { display: grid; grid-template-rows: auto 1fr auto; justify-items: start; gap: 6px; padding: 14px 16px 4px 0; border-top: 4px solid var(--line); }
+.rung.below, .rung.now { border-top-color: var(--accent); }
+.rung strong { font-size: 17px; }
+.rung.now strong { color: var(--accent); }
+.rung .btn[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.alarm-line, .seal { display: flex; gap: 10px; padding: 12px 14px; border-radius: var(--radius-control); }
+.alarm-line > .icon, .seal > .icon { margin-top: 2px; }
+.alarm-line, .seal.bad { background: var(--pill-bad); color: var(--pill-bad-ink); }
+.seal.good { background: var(--pill-good); color: var(--pill-good-ink); }
+.accept input { width: min(420px, 100%); }
+.accept strong { color: var(--ink); font-size: 15px; }
+@media (max-width: 899px) {
+  .ladder { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .rung { padding: 4px 0 4px 14px; border-top: 0; border-left: 4px solid var(--line); }
+  .rung.below, .rung.now { border-left-color: var(--accent); }
+}

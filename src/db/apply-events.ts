@@ -2,7 +2,8 @@
 // each row, then written with one statement per kind of change.
 import type { PoolClient } from 'pg';
 import { minToIso } from '../core/time';
-import type { EngineEvent, EngineSnapshot, Isolation, UnitCode, DeptCode } from '../shared/types';
+import type { AiAuthority, EngineEvent, EngineSnapshot, Isolation, UnitCode, DeptCode, TriageNote } from '../shared/types';
+import { DUTY_NURSE } from '../core/triage/desk';
 import { insertRows } from './insert';
 
 interface VisitChange { id: number; roomed_at: string | null; left_ed_at: string | null; bay_bed_id: number | null }
@@ -21,11 +22,31 @@ interface StayRow {
 
 interface BedRow { id: number; status: string; visit_id: number | null; since: string; cleaning_until: string | null }
 
+interface TriageRow {
+  visit_id: number; nurse_level: number; nurse_by: string; nurse_at: string;
+  ai_state: string | null; ai_level: number | null; ai_risk: number | null; ai_reasons: string[]; ai_problems: string[]; ai_shown: boolean;
+  answer: string | null; reason: string | null; senior: boolean; final_level: number; final_by: string; final_at: string;
+}
+
 // The log text is "<patient code><before><bed code><after>", or "<patient code><before><old bed code> to <bed code><after>"
-// for a transfer; the codes are joined in by the database.
+// for a transfer; the codes are joined in by the database. Without a patient or a bed their part is left out.
 interface LogRow {
-  seq: number; at: string; actor: string; action: string; entity: string; entity_id: number;
-  visit_id: number; from_bed_id?: number; bed_id: number; before: string; after: string;
+  seq: number; at: string; actor: string; action: string; entity: string; entity_id?: number;
+  visit_id?: number; from_bed_id?: number; bed_id?: number; before: string; after: string;
+}
+
+export const AUTHORITY_NAMES: Record<AiAuthority, string> = {
+  0: 'off', 1: 'silent', 2: 'second reading', 3: 'second reading and alarm',
+};
+
+/** What the log says about a triage: every answer to a warning, and everything a person at the desk decided. */
+function triageLog({ nurseLevel, ai, answer, reason, senior, finalLevel }: TriageNote): string {
+  const nurse = ` triaged at level ${finalLevel}`;
+  if (answer === null) return nurse;
+  const warning = `the AI warned of level ${ai!.level} (risk ${(100 * (ai!.risk ?? 0)).toFixed(1)}%)`;
+  if (answer === 'accepted') return `${nurse}: ${warning}, and it was accepted over level ${nurseLevel}`;
+  if (answer === 'unanswered') return `${nurse}: ${warning}, and nobody answered`;
+  return `${nurse}: ${warning}, and it was turned down${senior ? ' with a senior' : ''}. Reason: ${reason}`;
 }
 
 interface Changes {
@@ -43,6 +64,7 @@ interface Changes {
   admissions: Map<number, string>;
   discharges: Map<number, string>;
   beds: Map<number, BedRow>;
+  triages: TriageRow[];
   log: LogRow[];
 }
 
@@ -50,7 +72,7 @@ function fold(events: EngineEvent[]): Changes {
   const ch: Changes = {
     visits: new Map(), newRequests: new Map(), openRequest: new Map(), newBay: new Map(), assigned: [],
     cancelled: new Map(), endedStays: new Map(), stays: [], openStay: new Map(), admissions: new Map(),
-    discharges: new Map(), beds: new Map(), log: [],
+    discharges: new Map(), beds: new Map(), triages: [], log: [],
   };
   const visit = (id: number): VisitChange => {
     let v = ch.visits.get(id);
@@ -78,6 +100,28 @@ function fold(events: EngineEvent[]): Changes {
     switch (e.kind) {
       case 'ed_arrive':
         break; // the visit row was written in advance with its arrival time
+      case 'triage': {
+        const { note } = e;
+        ch.triages.push({
+          visit_id: e.caseId, nurse_level: note.nurseLevel, nurse_by: note.nurseBy, nurse_at: minToIso(note.nurseMin),
+          ai_state: note.ai?.state ?? null, ai_level: note.ai?.level ?? null, ai_risk: note.ai?.risk ?? null,
+          ai_reasons: note.ai?.reasons ?? [], ai_problems: note.ai?.problems ?? [], ai_shown: note.ai?.shown ?? false,
+          answer: note.answer, reason: note.reason, senior: note.senior,
+          final_level: note.finalLevel, final_by: note.finalBy, final_at: at,
+        });
+        if (note.answer === null && note.finalBy === DUTY_NURSE) break; // thousands of ordinary triages: the table has them
+        ch.log.push({
+          seq: ch.log.length, at, actor: note.finalBy, action: 'triage', entity: 'visit', entity_id: e.caseId,
+          visit_id: e.caseId, before: triageLog(note), after: '',
+        });
+        break;
+      }
+      case 'ai':
+        ch.log.push({
+          seq: ch.log.length, at, actor: e.by, action: 'ai_authority', entity: 'ai',
+          before: `AI authority: ${AUTHORITY_NAMES[e.from]} -> ${AUTHORITY_NAMES[e.to]}. Reason: ${e.reason}`, after: '',
+        });
+        break;
       case 'ed_roomed': {
         const v = visit(e.caseId);
         v.roomed_at ??= at;
@@ -183,6 +227,14 @@ export async function applyEvents(c: PoolClient, events: EngineEvent[]): Promise
     [...ch.visits.values()],
   );
 
+  await insertRows(c, 'ops.triage', ch.triages);
+  await run(
+    `UPDATE ops.ed_visit v SET acuity = u.level
+     FROM json_to_recordset($1::json) AS u(visit int, level smallint)
+     WHERE v.id = u.visit AND v.acuity <> u.level`,
+    ch.triages.map((t) => ({ visit: t.visit_id, level: t.final_level })),
+  );
+
   // Old requests first: a visit may have only one pending request at any moment.
   await run(
     `UPDATE ops.bed_request q SET from_bed_id = u.bed
@@ -235,12 +287,12 @@ export async function applyEvents(c: PoolClient, events: EngineEvent[]): Promise
   await run(
     `INSERT INTO ops.audit_log (at, actor, action, entity, entity_id, detail)
      SELECT u.at, u.actor, u.action, u.entity, u.entity_id,
-            p.code || u.before || coalesce(f.code || ' to ', '') || b.code || u.after
+            coalesce(p.code, '') || u.before || coalesce(f.code || ' to ', '') || coalesce(b.code, '') || u.after
      FROM json_to_recordset($1::json) AS u(seq int, at timestamp, actor text, action text, entity text,
             entity_id int, visit_id int, from_bed_id int, bed_id int, before text, after text)
-     JOIN ops.ed_visit v ON v.id = u.visit_id
-     JOIN ops.patient p ON p.id = v.patient_id
-     JOIN ops.bed b ON b.id = u.bed_id
+     LEFT JOIN ops.ed_visit v ON v.id = u.visit_id
+     LEFT JOIN ops.patient p ON p.id = v.patient_id
+     LEFT JOIN ops.bed b ON b.id = u.bed_id
      LEFT JOIN ops.bed f ON f.id = u.from_bed_id
      ORDER BY u.seq`,
     ch.log,

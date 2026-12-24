@@ -2,19 +2,19 @@
 // draws the controls over it and passes the live data in.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import type { DeptCode, EquipmentRow, HospitalResponse, LiveState, Paged, PatientSummary, RequestView } from '../../shared/types';
-import { BED_STATUS, DEPT_NAMES, fmtMin, fmtNum } from '../format';
+import type { Acuity, DeptCode, EquipmentRow, HospitalResponse, LiveState, Paged, PatientSummary, RequestView } from '../../shared/types';
+import { ACUITY_NAMES, BED_STATUS, DEPT_NAMES, fmtMin, fmtNum } from '../format';
 import { useLive } from '../live';
 import { Link, useRoute } from '../router';
 import { useRole } from '../role';
 import { useApi } from '../useApi';
 import { Button, Segmented } from '../ui';
 import { Icon } from '../ui/icons';
-import { BED_COLOURS, ROOM_NAMES, ZONE_COLOURS, toMode, waitingColour, waitingPressure } from './colours';
+import { BED_COLOURS, LEVEL_COLOURS, NO_LEVEL, RAISED, ROOM_NAMES, ZONE_COLOURS, toMode, waitingColour, waitingPressure } from './colours';
 import type { Mode } from './colours';
 import { createHospitalScene } from './createScene';
 import type { HospitalScene, Marks, PinPosition, SceneCallbacks, Stats } from './createScene';
-import { waitingFor } from './facts';
+import { urgentIn, waitingFor } from './facts';
 import { ConfirmCard, MoveList, OperationsPanel, QueuePanel, VIEWER_HINT, isManager } from './MovePanel';
 import { floorCounts, whyNot } from './moves';
 import { useMoves } from './useMoves';
@@ -42,6 +42,7 @@ export interface SceneDebug {
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'beds', label: 'Beds' },
+  { value: 'triage', label: 'Urgency' },
   { value: 'waiting', label: 'Waiting' },
   { value: 'zones', label: 'Zones' },
   { value: 'equipment', label: 'Equipment' },
@@ -86,6 +87,10 @@ function Legend({ mode }: { mode: Mode }) {
   return (
     <ul className="hv-legend" aria-label="Legend">
       {mode === 'beds' && (Object.keys(BED_STATUS) as (keyof typeof BED_STATUS)[]).map((s) => key(BED_COLOURS[s], BED_STATUS[s].label))}
+      {mode === 'triage' && [
+        ...([1, 2, 3, 4, 5] as Acuity[]).map((a) => key(LEVEL_COLOURS[a], `${a} ${ACUITY_NAMES[a]}`)),
+        key(RAISED, 'Ring: raised at triage'), key(NO_LEVEL, 'No patient'),
+      ]}
       {mode === 'waiting' && [key(waitingColour(0), 'Nobody waiting'), key(waitingColour(0.5), 'Some waiting'), key(waitingColour(1), 'Many, waiting long')]}
       {mode === 'equipment' && [key('#1f9e8c', 'Equipment, and beds on a ventilator or monitor'), key('#c4c6c8', 'Everything else')]}
     </ul>
@@ -536,12 +541,30 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
       return z ? `${ZONE_NAMES[z.zone]} ${fmtNum(z.score, 2)}` : '';
     }
     if (mode === 'waiting') return waitingFor(code, live) ? `${waitingFor(code, live)} waiting` : '';
+    if (mode === 'triage') {
+      const urgent = urgentIn(bedsOf.get(code) ?? new Set(), live);
+      return urgent ? `${urgent} urgent` : '';
+    }
     return d && d.beds > 0 ? `${d.occupied}/${d.beds}` : '';
   };
 
+  const bedsOf = useMemo(() => {
+    const sets = new Map<DeptCode, Set<number>>();
+    for (const b of hospital?.model.beds ?? []) sets.set(b.dept, (sets.get(b.dept) ?? new Set()).add(b.id));
+    return sets;
+  }, [hospital]);
   const cardRow = card ? live?.departments.find((d) => d.code === card) : undefined;
   const hovered = hover && hospital?.model.rooms.find((r) => r.id === hover.roomId);
   const hoveredBed = moving && hover ? moves.options?.beds.find((b) => b.bedId === hover.bedId) : undefined;
+  /** In the Urgency view a bed says its patient's level, so that nobody has to tell colours apart. */
+  const hoveredLive = !moving && mode === 'triage' && hover?.bedId != null ? live?.beds.find((b) => b.bedId === hover.bedId) : undefined;
+  const hoveredLevel = hoveredLive && {
+    code: hospital?.model.beds.find((b) => b.id === hoveredLive.bedId)?.code,
+    words: hoveredLive.status !== 'occupied' || hoveredLive.acuity === null ? 'No patient'
+      : `Level ${hoveredLive.acuity}, ${ACUITY_NAMES[hoveredLive.acuity].toLowerCase()}${live?.triage?.raised.includes(hoveredLive.caseId ?? -1) ? '. Raised at triage' : ''}`,
+  };
+  const raised = live?.triage?.raised.length ?? 0;
+  const atDesk = live?.triage?.mode === 'manual' && !live.ended ? live.ed.atTriage ?? 0 : 0;
   const counts = hospital && moves.options && moves.options.kind !== 'none' ? floorCounts(moves.options, hospital.model, floors) : null;
 
   if (trouble) {
@@ -581,6 +604,7 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
                   <span><b>{occupied}</b> of {total} beds occupied</span>
                   <span><b>{live.kpis.pending}</b> waiting for a bed</span>
                   {live.kpis.pending > 0 && <span>longest wait <b>{fmtMin(live.kpis.longestWaitMin)}</b></span>}
+                  {raised > 0 && <span><b>{raised}</b> raised at triage</span>}
                 </>
               ) : 'Waiting for the live data…'}
             </p>
@@ -629,6 +653,7 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
                 ) : card === 'ER' && live ? (
                   <dl>
                     <dt>In the waiting room</dt><dd>{live.ed.waiting}</dd>
+                    {live.triage && <><dt>At the triage desk</dt><dd>{live.ed.atTriage ?? 0}</dd></>}
                     <dt>In the hallway</dt><dd>{live.ed.hallway}</dd>
                     <dt>Waiting for a bed</dt><dd>{live.ed.boarding}</dd>
                   </dl>
@@ -662,8 +687,8 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
                 </>
               ) : (
                 <>
-                  <strong>{hovered.code}</strong>
-                  <span>{ROOM_NAMES[hovered.type]}</span>
+                  <strong>{hoveredLevel ? hoveredLevel.code : hovered.code}</strong>
+                  <span>{hoveredLevel ? hoveredLevel.words : ROOM_NAMES[hovered.type]}</span>
                 </>
               )}
             </div>
@@ -715,6 +740,13 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
             <div className="hv-ended" data-obstacle>
               <p className="countdown">{endedWords(live.nowIso, left)}</p>
               {manager && <StartAgain hint={VIEWER_HINT} now={left !== null} />}
+            </div>
+          )}
+
+          {tour === null && atDesk > 0 && (
+            <div className="hv-ended" data-obstacle>
+              <p>{atDesk === 1 ? 'A patient is' : `${atDesk} patients are`} at your triage desk.{live?.triage?.holding ? ' The clock waits for you.' : ''}</p>
+              <Link className="btn btn-primary" to="/triage">Open the triage desk</Link>
             </div>
           )}
 

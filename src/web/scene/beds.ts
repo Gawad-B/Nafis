@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import type { BedLive, HospitalModel } from '../../shared/types';
 import { BED_PARTS } from './bedParts';
 import type { BedKit, BedPart } from './bedParts';
-import { BED_COLOURS, bedLook, hash01, mix } from './colours';
+import { BED_COLOURS, LEVEL_COLOURS, NO_LEVEL, RAISED, bedLook, hash01, mix } from './colours';
 import { bedPosition, bedTurn, floorCount } from './geometry';
 import { PLATE } from './interiors';
 import { placeAt, setColour } from './kit';
@@ -64,6 +64,8 @@ export class BedsView {
   private shade = new THREE.Color();
   /** Set in equipment mode: beds whose patient is on a ventilator or a monitor. */
   private flagged: Set<number> | null = null;
+  /** Set in the Urgency view: patients whom triage made more urgent. The beds then carry the triage levels. */
+  private raised: Set<number> | null = null;
 
   constructor(model: HospitalModel, parents: THREE.Group[], kit: BedKit) {
     this.kit = kit;
@@ -100,9 +102,12 @@ export class BedsView {
     this.retarget(instant);
   }
 
-  setFlagged(flagged: Set<number> | null) {
+  /** Beds in the colour of equipment (`flagged`) or of the triage levels, with rings; null for the ordinary look. */
+  setRings(flagged: Set<number> | null, raised: Set<number> | null) {
     this.flagged = flagged;
-    for (const meshes of this.floors) if (meshes) meshes.halo.visible = flagged !== null;
+    this.raised = raised;
+    (this.kit.material.halo as THREE.MeshBasicMaterial).color.set(raised ? RAISED : '#2f9e8f');
+    for (const meshes of this.floors) if (meshes) meshes.halo.visible = flagged !== null || raised !== null;
     this.retarget(false);
     for (const id of this.places.keys()) this.apply(id);
   }
@@ -125,6 +130,7 @@ export class BedsView {
       const bed = this.live.get(id);
       let colour: string = BED_COLOURS[bedLook(bed)];
       if (this.grey) colour = mix(colour, '#aeb2b7', 0.85);
+      if (this.raised) colour = bed?.status === 'occupied' && bed.acuity !== null ? LEVEL_COLOURS[bed.acuity] : NO_LEVEL;
       if (this.flagged) colour = this.flagged.has(id) ? '#1f9e8c' : mix(colour, '#c4c6c8', 0.85);
       const occupied = bed?.status === 'occupied';
       const to = new THREE.Color(colour);
@@ -168,6 +174,11 @@ export class BedsView {
     }
   }
 
+  private ringed(id: number): boolean {
+    const caseId = this.live.get(id)?.caseId;
+    return this.flagged?.has(id) === true || (caseId != null && this.raised?.has(caseId) === true);
+  }
+
   private apply(id: number) {
     const p = this.places.get(id)!;
     this.write(this.floors[p.floor]!, p.i, id, p.x, p.y, p.z, p.turn, !this.hidden.has(id));
@@ -180,7 +191,7 @@ export class BedsView {
       let there = shown;
       if (PERSON_PARTS.has(part)) there &&= a.occupied;
       else if (part === 'cover') there &&= !a.occupied;
-      else if (part === 'halo') there &&= this.flagged?.has(id) === true;
+      else if (part === 'halo') there &&= this.ringed(id);
       const mesh = meshes[part];
       placeAt(mesh, i, x, y, z, there ? 1 : 0, turn);
       mesh.instanceMatrix.needsUpdate = true;

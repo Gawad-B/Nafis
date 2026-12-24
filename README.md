@@ -2,11 +2,24 @@
 
 ![The Nafis hospital in 3D at dusk, seen from the street](docs/media/hero.jpg)
 
-BIF 412, Management and Design of Healthcare Systems. Final project, Idea 1.
+BIF 412, Management and Design of Healthcare Systems. Two final projects joined in one hospital:
 
-A virtual 139-bed hospital that runs on a clock. Real, de-identified emergency visits flow through it. For every
-patient who needs a bed the system suggests one and explains why, and a bed manager accepts it or overrides it with a
-reason. You watch it in a live 3D building or in normal dashboards, and a simulation compares three ways of assigning beds.
+- **Idea 1, Smart Hospital Resource Management** (Nafis): the hospital, its beds, staff and equipment, the 3D building and the dashboards.
+- **Idea 3, Human–AI Collaboration**: the triage desk, the AI's second reading, the control over that AI, the practice experiment and the study of both ideas together.
+
+A virtual 139-bed hospital runs on a clock. Real, de-identified emergency visits flow through it. At the door a nurse gives each patient
+a triage level, the AI may argue for more urgency, and a person decides. That level then decides who gets a doctor and a bed first. For every
+patient who needs a bed the system suggests one and explains why, and a bed manager accepts it or overrides it with a reason.
+
+| The nurse chooses, then the AI argues | The whole hospital by urgency | The AI tested on real visits |
+|---|---|---|
+| ![The triage desk: the nurse chose level 3, the AI argues for level 2 and gives its reasons](docs/media/triage.jpg) | ![The 3D hospital with see-through walls and beds coloured by triage level](docs/media/urgency.jpg) | ![Charts: critical patients overlooked by nurses alone and with the AI](docs/media/ai-test.jpg) |
+
+**What we found.** On real visits the AI's warnings would cut the critical patients whom nurses overlooked from 37% to 25%, if every warning were accepted. In the
+running hospital those patients reach a doctor 28 minutes sooner. But intensive care is full, so better triage only changes who waits for a bed: it makes none. That
+is why the two ideas belong together. The numbers, their limits and how to repeat them: [docs/triage.md](docs/triage.md).
+
+The film and the pictures below show Nafis before the triage desk was added.
 
 [![A short preview of the Nafis film: the hospital from outside, the floors, a bed being moved and the dashboards](docs/media/nafis-preview.webp)](docs/media/nafis.mp4)
 
@@ -22,91 +35,98 @@ reason. You watch it in a live 3D building or in normal dashboards, and a simula
 
 ## Run it
 
+### In one step, without Docker
+
+You need Node.js 22.12 or newer and an installed PostgreSQL (14 or newer). In the project folder, the first time:
+
+```powershell
+npm install
+```
+
+Then, every time:
+
+```powershell
+npm run hospital
+```
+
+Open <http://localhost:4310>. The first start creates everything and takes about 15 seconds. The studies on the **AI control** and **Simulation** pages then run by
+themselves for one to two minutes. Later starts keep the hospital as it was.
+
+If it is already running, the command says so and changes nothing: just open the address.
+
+This uses the programs of the installed PostgreSQL but not its databases: the project has a private database of its own in the folder `.database`, on port 5436, for this computer only.
+`Ctrl+C` stops the server. This stops the database:
+
+```powershell
+npm run db:stop
+```
+
+**Start over with a fresh hospital:** switch the demo role to **Bed manager** and press **Start again**. The hospital goes back to Sunday 5 April 2026, 08:00. Saved studies
+and practice answers stay. When the patient data runs out, the hospital counts down 20 seconds and starts again by itself in the same way.
+
+**If port 4310 or 5436 is taken**, choose others first:
+
+```powershell
+$env:PORT=4311; $env:DB_PORT=5437; npm run hospital
+```
+
 ### With Docker
 
-You only need Docker. In the project folder, start the database and the app:
+The Docker files were adapted for the triage desk, but **the version with the triage desk has not been tried in Docker yet**.
 
 ```bash
 docker compose up -d --build --wait
 ```
 
-Then open <http://127.0.0.1:4310>. The page answers on this computer only.
+Then open <http://127.0.0.1:4310>. `docker compose down` stops it and keeps the hospital, `docker compose down -v` deletes it, and `docker compose logs app` shows why a start failed. Do not run
+Docker and `npm run hospital` at the same time: they use the same ports. If one is taken, set `APP_PORT` or `DB_PORT` first.
 
-The first start creates the tables, imports the data and simulates the hospital's first 35 days. On the computer it was
-measured on, building took about 80 seconds and starting another 15 to 30. The very first time on a computer, Docker also
-downloads Node.js, PostgreSQL and the packages, so it takes longer on a slow connection. The three experiments on the
-**Simulation** page then run by themselves for about 90 seconds more; if you stop the app before they end, the next
-start runs the missing ones. Later starts take a few seconds.
+**If you ran Nafis in Docker before the triage desk was added**, stop that copy first, because it uses the same port: `docker compose -p smart-hospital down`. Its hospital
+is kept, but it holds no triage data, so this version makes a new one beside it.
 
-Stop it. The hospital is kept and continues from the same minute next time:
+### Single steps and checks
 
-```bash
-docker compose down
-```
-
-**Start over with a fresh hospital:** switch the demo role to **Bed manager** and press **Start again**. The hospital
-goes back to Sunday 5 April 2026, 08:00. Saved experiments stay. When the patient data runs out, the hospital counts down
-20 seconds and starts again by itself in the same way.
-
-To delete the hospital, its saved experiments and everything else in the database:
-
-```bash
-docker compose down -v
-```
-
-**If port 4310 is taken**, choose another one and open that address instead (here <http://127.0.0.1:4311>):
-
-```bash
-APP_PORT=4311 docker compose up -d --build --wait
-```
-
-If the database port 5434 is taken, set `DB_PORT` in the same way. In Windows PowerShell, first run `$env:APP_PORT=4311`,
-then the `docker compose` command.
-
-**If the start fails**, this shows why:
-
-```bash
-docker compose logs app
-```
-
-Do not run the Docker app and `npm start` at the same time: they would share one database.
-
-### For development, without Docker for the app
-
-You need Node.js 22.12 or newer, and Docker for the database. If the Docker app is running, stop it first with
-`docker compose down`.
-
-```bash
-npm install
-npm run db:up        # PostgreSQL 17 in Docker, on this computer only (port 5434)
-npm run db:migrate   # creates the tables
-npm run db:seed      # imports the real data and builds the hospital
-npm run experiment -- --demand 0.85
-npm run experiment -- --demand 1.15
-npm run experiment -- --demand 1
-npm start            # builds the website and starts the server
-```
-
-`Ctrl+C` stops the server and `docker compose stop` stops the database. `npm run db:seed` replaces everything, saved
-experiments included; a running server loads the new data and pauses the clock.
+| Command | What it does |
+|---|---|
+| `npm run db:start`, `npm run db:migrate`, `npm run db:seed` | The private database, its tables, and a new hospital. The seed replaces everything, saved studies included |
+| `npm start` | Builds the website and starts the server |
+| `npm run test:parts` | All tests, in parts at the same time: about half a minute. `npm test` runs them one after the other |
+| `npm run experiment -- --demand 1` | The comparison of three ways of assigning beds |
+| `npm run triage:train` | Trains the AI again and tests it on hospitals it never saw |
+| `npm run triage:study -- --replicates 200` | The hospital with and without the AI |
+| `npm run triage:why` | Why critical patients as a whole wait longer when every warning is accepted |
+| `npm run triage:beds` | What one or two more intensive care beds would change, with and without the AI |
+| `npm run triage:cost` | What the AI costs over five years, and for each critical patient noticed |
+| `npm run triage:watch` | How fast the watch notices a broken AI |
 
 The three data files are described in [data/README.md](data/README.md), with download commands.
 
 ## A five-minute tour
 
-1. **3D hospital** (first page). Press 0 to 3 for the floors, H for the whole building, or click a department label.
-   Click a room, then a bed. Try the Waiting, Zones and Equipment colours, and Fly through.
-2. Switch the demo role to **Bed manager**, open **Operations** and choose "I approve each bed". Assign a waiting patient
+1. **3D hospital** (first page). Press **Urgency**: every patient has the colour of the triage level, and a violet ring marks those whom a warning made more urgent.
+2. Switch the demo role to **Bed manager** and press **Start again**, so that everybody sees the same patients. Then switch to **Triage nurse**, open **Triage** and press
+   **Take the desk**. The clock waits for you. Choose level 3 for each patient: soon after 10:00 the AI objects for the first time, to an 82-year-old man with a blood pressure of 82. Accept, or
+   keep your level with a reason. Then you see what became of the real patient.
+3. Press **Hand back to the duty nurse**, switch to **Clinical lead** and open **AI control**. Break the oxygen sensor on purpose, set the clock to 60 and watch the AI lose its voice after a virtual day or two. **Test on real
+   visits** says how good the AI is, **Effect on the hospital** what it changes.
+4. Open a raised patient on the **Patients** page. The story of the triage is there, step by step.
+5. **Practice.** Twelve real patients, with the AI before or after your own choice.
+
+And the hospital around it:
+
+6. **3D hospital.** Press 0 to 3 for the floors, H for the whole building, or click a department label. Click a room, then a bed. Click the triage room on the ground floor. Try the Waiting, Zones and
+   Equipment colours, and Fly through.
+7. As **Bed manager** open **Operations** and choose "I approve each bed". Assign a waiting patient
    from the bed queue, or move a patient to another bed by hand: drag the bed, or click it and choose the move. Beds that
    can take the patient are ringed, and a refused bed says why. **Start again** at the top brings the first morning back.
-3. **Dashboards, Bed queue.** The same work as a list. Set the clock to 30 minutes per second and select a patient: the
+8. **Dashboards, Bed queue.** The same work as a list. Set the clock to 30 minutes per second and select a patient: the
    panel shows the priority score, the cost of the suggested bed and the alternatives. Accept one, then override one with
    a reason and find it in Recent decisions.
-4. **Simulation.** The answer to "which method is better?", with confidence intervals.
-5. **Zones, Layout, Quality.** Risk zoning on the floor plans, the department layout optimiser and the Six Sigma view.
+9. **Simulation.** The answer to "which method is better?", with confidence intervals.
+10. **Zones, Layout, Quality.** Risk zoning on the floor plans, the department layout optimiser and the Six Sigma view.
    Green, yellow and red follow the course's scoring. Dynamic rooms turn red while a patient in them needs isolation, and
    transition areas are the strips and anterooms between two zones.
-6. **Data and method.** What is real, what is generated, the limits, and the full schema of the database and of the warehouse.
+11. **Data and method.** What is real, what is generated, the limits, and the full schema of the database and of the warehouse.
 
 The doctors, nurses, visitors, cars and the ambulance in the 3D view are an illustration. Where the data says something they
 follow it: the nurses on duty, the people waiting in the emergency department, beds being cleaned, arrivals and discharges.
@@ -118,7 +138,9 @@ follow it: the nurses on duty, the people waiting in the emergency department, b
 |---|---|
 | `db/migrations` | Database schema: `raw` (source data), `ops` (the hospital), `dw` (star-schema warehouse) |
 | `src/core` | The hospital engine, the assignment methods, experiments, zones, layout, quality. No database or screen code |
-| `src/etl` | Import of the real files, generated resources, the seed and the experiment command |
+| `src/core/triage` | The rules of the desk, the AI, its training and test, the watch, the study and the practice cases |
+| `src/etl` | Import of the real files, generated resources, the seed and the commands above |
+| `scripts` | The one-step start, the private database and the tests in parts |
 | `src/db` | Connection, saving engine events, loading |
 | `src/server` | The API, the live clock and live updates |
 | `src/shared` | The types that every part uses |
@@ -127,7 +149,7 @@ follow it: the nurses on duty, the people waiting in the emergency department, b
 | `data` | The source files, and where they come from |
 | `docs` | The documents below, and the pictures and film above |
 
-More: [design](docs/design.md), [database schema](docs/database.md), [evaluation](docs/evaluation.md).
+More: [triage](docs/triage.md), [design](docs/design.md), [database schema](docs/database.md), [evaluation](docs/evaluation.md).
 
 ## Tools, and why
 
@@ -149,7 +171,8 @@ the database and stay light enough for a laptop. Only surfaces, sky and plants c
 - It is a virtual hospital. The visits come from many US hospitals (CDC survey, 2022), so no real hospital is described.
 - The building, staff, equipment, risk scores and calendar are generated. The website labels them.
 - Only patients admitted through the emergency department exist, and patients under 16 are left out.
-- The bed manager switch is a demo role, not a login. The server accepts connections from this computer only.
+- The roles (triage nurse, bed manager, clinical lead) are demo roles, not a login. The server accepts connections from this computer only.
+- The AI was tested on real visits, but only on United States ones and only on paper. It must not be used for care.
 - The results show how the software behaves. They are not evidence of a clinical benefit.
 
 ## Data credits

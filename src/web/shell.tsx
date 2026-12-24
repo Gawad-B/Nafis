@@ -1,12 +1,12 @@
 // Top bar, clock, demo role switch, navigation and the error boundary.
 import { Component, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { ClockBody, Role } from '../shared/types';
+import type { ClockBody } from '../shared/types';
 import { REFUSED, ofOtherRun } from './api';
 import { fmtDateTime, fmtNum } from './format';
 import { newsAfter, newsMs, useLive } from './live';
 import type { News } from './live';
-import { useRole } from './role';
+import { getRole, ROLE_NAMES, ROLES, useRole } from './role';
 import { RESTARTED, endedShort, endedSpoken } from './scene/reset';
 import { StartAgain, useCountdown } from './scene/StartAgain';
 import { Link, navigate, useRoute } from './router';
@@ -15,17 +15,19 @@ import type { IconName } from './ui';
 import { useSlidingMark } from './ui/motion';
 
 const SPEEDS = [1, 10, 30, 60].map((v) => ({ value: v, label: `${v}` }));
-const ROLES: { value: Role; label: string }[] = [
-  { value: 'viewer', label: 'Viewer' },
-  { value: 'bed_manager', label: 'Bed manager' },
-];
-const VIEWER_HINT = 'Viewers cannot control the clock. Switch the demo role to Bed manager.';
+const VIEWER_HINT = 'Viewers cannot control the clock. Switch the demo role to any other role.';
+const RESET_HINT = 'Only the bed manager can start the hospital again. Switch the demo role to Bed manager.';
 
 const NAV: { id: string; title: string; items: [string, string, IconName][] }[] = [
   {
     id: 'nav-operations',
     title: 'Operations',
-    items: [['/overview', 'Overview', 'overview'], ['/queue', 'Bed queue', 'queue'], ['/patients', 'Patients', 'patient'], ['/staff', 'Staff', 'staff'], ['/equipment', 'Equipment', 'equipment']],
+    items: [['/overview', 'Overview', 'overview'], ['/triage', 'Triage', 'triage'], ['/queue', 'Bed queue', 'queue'], ['/patients', 'Patients', 'patient'], ['/staff', 'Staff', 'staff'], ['/equipment', 'Equipment', 'equipment']],
+  },
+  {
+    id: 'nav-ai',
+    title: 'Human and AI',
+    items: [['/ai', 'AI control', 'ai'], ['/practice', 'Practice', 'practice']],
   },
   {
     id: 'nav-analysis',
@@ -107,7 +109,7 @@ function Controls({ scene }: { scene?: boolean }) {
         <Button disabled={locked} onClick={() => void send({ running: !live?.running })}>
           {live?.running ? 'Pause' : 'Play'}
         </Button>
-        <StartAgain hint={VIEWER_HINT} />
+        <StartAgain hint={RESET_HINT} />
         <span className="speed" title={viewer ? VIEWER_HINT : 'Virtual minutes per real second'}>
           <span className="bar-label">Min per second</span>
           <Segmented label="Speed, virtual minutes per real second" value={live?.speed ?? 0} options={SPEEDS} disabled={locked} onChange={(speed) => void send({ speed })} />
@@ -115,8 +117,10 @@ function Controls({ scene }: { scene?: boolean }) {
         {viewer && <span className="sr-only">{VIEWER_HINT}</span>}
       </div>
       <div className="role" title="A demo switch, not a login">
-        <span className="bar-label">Demo role</span>
-        <Segmented label="Demo role (not a login)" value={role} options={ROLES} onChange={(r) => { setError(null); setRole(r); }} />
+        <label className="bar-label" htmlFor="demo-role">Demo role</label>
+        <select id="demo-role" value={role} onChange={(e) => { setError(null); setRole(ROLES.find((r) => r === e.target.value) ?? getRole()); }}>
+          {ROLES.map((r) => <option key={r} value={r}>{ROLE_NAMES[r]}</option>)}
+        </select>
       </div>
     </div>
   );
@@ -176,6 +180,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const { path } = useRoute();
   const { live } = useLive();
   const pending = live?.kpis.pending ?? 0;
+  // Patients at the desk are work for a person only while a person sits there.
+  const atDesk = live?.triage?.mode === 'manual' ? live.ed.atTriage ?? 0 : 0;
   const bar = useRef<HTMLElement>(null);
   const content = useRef<HTMLElement>(null);
   const nav = useSlidingMark<HTMLElement>('a[aria-current="page"]');
@@ -223,6 +229,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                     <Link to={to} aria-current={path === to ? 'page' : undefined}>
                       <Icon name={icon} />
                       {label}
+                      {to === '/triage' && atDesk > 0 && <span className="nav-count nav-now">{fmtNum(atDesk)}<span className="sr-only"> at the desk</span></span>}
                       {to === '/queue' && live && <span className="nav-count">{fmtNum(pending)}<span className="sr-only"> waiting</span></span>}
                     </Link>
                   </li>

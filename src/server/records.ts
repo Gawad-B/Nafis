@@ -8,15 +8,20 @@ import type {
 } from '../shared/types';
 import { DEPT_CODES, HttpError, idParams, integer, object, STORABLE } from './http';
 import type { LiveHospital } from './live-hospital';
+import { triageOf } from './triage';
 
 type Db = Pick<Pool, 'query'>;
 
 const STATUSES = ['waiting', 'in_ed', 'boarding', 'inpatient', 'discharged', 'left_ed'];
 
-// One row per visit that has arrived by $1. A visit's status follows from what has happened to it so far.
-const PATIENTS = `
+/**
+ * One row per visit that has arrived by $1. A visit's status follows from what has happened to it so far. For patients
+ * still `atDesk` the level of the real nurse and the diagnosis are held back: the person at the desk must not see them.
+ */
+const patients = (atDesk: number[]): string => `
   WITH seen AS (
-    SELECT v.id, p.code, p.age, p.sex, v.acuity, v.acuity_imputed AS "acuityImputed", v.diagnosis, v.isolation,
+    SELECT v.id, p.code, p.age, p.sex, CASE WHEN h.id IS NULL THEN v.acuity END AS acuity,
+           h.id IS NULL AND v.acuity_imputed AS "acuityImputed", CASE WHEN h.id IS NULL THEN v.diagnosis END AS diagnosis, v.isolation,
            v.arrival_at AS "arrivedAt", v.left_ed_at, v.bay_bed_id,
            CASE WHEN a.discharged_at IS NOT NULL THEN 'discharged'
                 WHEN a.id IS NOT NULL THEN 'inpatient'
@@ -30,6 +35,7 @@ const PATIENTS = `
     LEFT JOIN ops.admission a ON a.visit_id = v.id
     LEFT JOIN ops.bed_request q ON q.visit_id = v.id AND q.status = 'pending'
     LEFT JOIN ops.bed_assignment s ON s.visit_id = v.id AND s.ended_at IS NULL
+    LEFT JOIN unnest(ARRAY[${atDesk.map(Number).join()}]::int[]) h(id) ON h.id = v.id
     WHERE v.arrival_at <= $1
   ), patients AS (
     SELECT seen.id, seen.code, seen.age, seen.sex, seen.acuity, "acuityImputed", diagnosis, isolation, "arrivedAt", seen.status,
@@ -40,13 +46,13 @@ const PATIENTS = `
       CASE WHEN seen.status IN ('in_ed', 'boarding') THEN seen.bay_bed_id END)
   )`;
 
-async function patientById(db: Db, now: string, id: number): Promise<PatientSummary | null> {
-  const { rows } = await db.query<PatientSummary>(`${PATIENTS} SELECT * FROM patients WHERE id = $2`, [now, id]);
+async function patientById(db: Db, atDesk: number[], now: string, id: number): Promise<PatientSummary | null> {
+  const { rows } = await db.query<PatientSummary>(`${patients(atDesk)} SELECT * FROM patients WHERE id = $2`, [now, id]);
   return rows[0] ?? null;
 }
 
 async function patientList(
-  db: Db, now: string, o: { status?: string; acuity?: number; dept?: string; q?: string; limit: number; offset: number },
+  db: Db, atDesk: number[], now: string, o: { status?: string; acuity?: number; dept?: string; q?: string; limit: number; offset: number },
 ): Promise<Paged<PatientSummary>> {
   // The search is a prefix: % and _ typed by the user are ordinary characters.
   const prefix = o.q ? `${o.q.replace(/[\\%_]/g, '\\$&')}%` : null;
@@ -54,16 +60,16 @@ async function patientList(
   const where = `WHERE ($2::text IS NULL OR status = $2) AND ($3::text IS NULL OR code ILIKE $3 OR diagnosis ILIKE $3)
     AND ($4::int IS NULL OR acuity = $4) AND ($5::text IS NULL OR dept = $5)`;
   const args = [now, o.status ?? null, prefix, o.acuity ?? null, o.dept ?? null];
-  const count = await db.query<{ n: number }>(`${PATIENTS} SELECT count(*) AS n FROM patients ${where}`, args);
+  const count = await db.query<{ n: number }>(`${patients(atDesk)} SELECT count(*) AS n FROM patients ${where}`, args);
   const page = await db.query<PatientSummary>(
-    `${PATIENTS} SELECT * FROM patients ${where} ORDER BY "arrivedAt" DESC, id DESC LIMIT $6 OFFSET $7`,
+    `${patients(atDesk)} SELECT * FROM patients ${where} ORDER BY "arrivedAt" DESC, id DESC LIMIT $6 OFFSET $7`,
     [...args, o.limit, o.offset],
   );
   return { rows: page.rows, total: count.rows[0].n };
 }
 
-async function patientDetail(db: Db, now: string, id: number): Promise<PatientDetail> {
-  const summary = await patientById(db, now, id);
+async function patientDetail(db: Db, atDesk: number[], now: string, id: number): Promise<PatientDetail> {
+  const summary = await patientById(db, atDesk, now, id);
   if (!summary) throw new HttpError(404, 'There is no such patient.');
   const { rows: [r] } = await db.query<{
     temp_c: number | null; pulse: number | null; resp: number | null; sbp: number | null; dbp: number | null;
@@ -146,7 +152,7 @@ async function bedDetail(db: Db, hospital: LiveHospital, id: number): Promise<Be
   if (!bed) throw new HttpError(404, 'There is no such bed.');
   const live = hospital.state();
   const state = live.beds.find((b) => b.bedId === id)!;
-  const patient = state.caseId === null ? null : await patientById(db, live.nowIso, state.caseId);
+  const patient = state.caseId === null ? null : await patientById(db, [], live.nowIso, state.caseId);
   const items = (await equipment(db))
     .filter((e) => e.bedId === id || (patient !== null && e.patientCode === patient.code));
   const nurses = (await staff(db, live.nowMin, bed.dept)).filter((s) => s.role === 'nurse' && s.onShift);
@@ -216,6 +222,7 @@ async function staffing(db: Db, hospital: LiveHospital): Promise<StaffingGap[]> 
 
 export function recordRoutes(app: FastifyInstance, hospital: LiveHospital, db: Db): void {
   const now = (): string => hospital.state().nowIso;
+  const atDesk = async (): Promise<number[]> => (await hospital.triageQueue()).map((p) => p.caseId);
   const deptQuery = object({ dept: { type: 'string', enum: DEPT_CODES } });
 
   app.get<{ Querystring: { status?: string; acuity?: number; dept?: string; q?: string; limit: number; offset: number } }>(
@@ -232,11 +239,15 @@ export function recordRoutes(app: FastifyInstance, hospital: LiveHospital, db: D
         }),
       },
     },
-    (request) => patientList(db, now(), request.query),
+    async (request) => patientList(db, await atDesk(), now(), request.query),
   );
 
   app.get<{ Params: { id: number } }>('/api/patients/:id', { schema: { params: idParams } },
-    (request) => patientDetail(db, now(), request.params.id));
+    async (request) => {
+      const detail = await patientDetail(db, await atDesk(), now(), request.params.id);
+      const triage = await triageOf(db, hospital, request.params.id);
+      return triage === null ? detail : { ...detail, triage };
+    });
 
   app.get<{ Params: { id: number } }>('/api/beds/:id', { schema: { params: idParams } },
     (request) => bedDetail(db, hospital, request.params.id));

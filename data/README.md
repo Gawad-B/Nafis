@@ -1,8 +1,8 @@
 # Data
 
 `npm run db:seed` reads three downloaded files, builds the virtual hospital and simulates its first 35 days.
-It replaces everything in the `raw` and `ops` schemas, saved experiments included. Run `npm run db:up` and
-`npm run db:migrate` first.
+It replaces everything in the `raw` and `ops` schemas, saved experiments included. Run `npm run db:start` and
+`npm run db:migrate` first, or let `npm run hospital` do everything.
 
 ## Source files
 
@@ -39,6 +39,7 @@ e05e81aa52a3022e522b6832a898101a69b84e64c17bb344d819e458d5bc21b3  data/raw/mimic
 **Real** (as published; blanks and missing-value codes are NULL)
 
 - `raw.nhamcs_ed`: 16,025 emergency visits.
+- `raw.nhamcs_triage`: more columns of the same file for the triage desk. The number of the hospital is not stored, only one of five groups.
 - `raw.mimic_icu_stay`: 128 admissions that had intensive care. A share can be above 1 (10 rows), because the
   recorded ICU out-time is after the hospital discharge.
 
@@ -49,13 +50,15 @@ e05e81aa52a3022e522b6832a898101a69b84e64c17bb344d819e458d5bc21b3  data/raw/mimic
   `*_imputed` columns. A filled length of the emergency visit (376 of the 120-day timeline) or boarding time (406 of
   2,016 admitted visits) is not flagged. Room and leave times are simulated.
 - `ops.care_phase`: care units and minutes, from admitting unit, diagnosis and stay length.
-- `ops.experiment`, and the `dw` facts and dimensions (except `dw.dim_department`).
+- `ops.experiment`, `ops.triage_study`, and the `dw` facts and dimensions (except `dw.dim_department`).
 
 **Generated** (invented or simulated)
 
 - Building: `ops.slot`, `ops.department`, `ops.room`, `ops.bed`, `dw.dim_department`.
 - Resources: `ops.staff`, `ops.shift_assignment`, `ops.equipment`.
 - Simulation: `ops.bed_request`, `ops.bed_assignment`, `ops.admission`, `ops.audit_log`, `ops.engine_state`.
+- Triage: `ops.triage`. The nurse's level in it is real unless a person at the desk gave it, and the AI's reading is computed from real values.
+- Practice: `ops.practice_answer`, `ops.practice_approval`, typed in by the people who use the page.
 - Course exercises: `ops.department_risk`, `ops.department_flow`, `ops.kpi_target`.
 - `ops.data_source` describes the above with row counts.
 

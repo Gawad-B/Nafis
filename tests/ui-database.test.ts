@@ -24,7 +24,7 @@ describe('database diagram', () => {
   it('has one connector for every foreign key of the data', () => {
     const refs = DB_TABLES.flatMap((t) => t.columns.filter((c) => c.refs).map((c) => `${t.name} ${c.refs!.split('.')[1]}`));
     expect(lines.map((l) => `${l.from} ${l.to}`).sort()).toEqual(refs.sort());
-    expect(lines).toHaveLength(24);
+    expect(lines).toHaveLength(26);
   });
 
   it('shows every table with a link, and the raw visits', () => {
@@ -84,7 +84,7 @@ describe('database diagram', () => {
 
 const ready = await pool.query(`SELECT 1 FROM information_schema.columns WHERE table_schema = 'ops' AND column_name = 'is_transfer'`)
   .then((r) => r.rowCount === 1, () => false);
-if (!ready) console.warn('database schema tests skipped: no database with every migration (npm run db:up, db:migrate)');
+if (!ready) console.warn('database schema tests skipped: no database with every migration (npm run hospital)');
 
 interface Constraint { contype: 'p' | 'f' | 'u'; schema: string; name: string; columns: string[]; target: string | null; targets: string[] | null }
 
@@ -159,7 +159,7 @@ describe('database tab', () => {
 
   it('names every table', () => {
     for (const t of DB_TABLES) expect(out).toContain(`${t.schema}.${t.name}`);
-    expect(DB_TABLES).toHaveLength(23);
+    expect(DB_TABLES).toHaveLength(28);
     expect(out).toContain('Tables with no links: ');
   });
 

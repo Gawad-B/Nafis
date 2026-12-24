@@ -2,7 +2,7 @@
 // In Docker (HOST=0.0.0.0) it listens inside the container; the published port is still on this machine only.
 import { loadIcuShare, loadPreparedVisits } from '../db/load';
 import { pool, tx } from '../db/pool';
-import { runStandardExperiments } from '../etl/first-run';
+import { runStandardExperiments, runTriageStudyOnce } from '../etl/first-run';
 import { makeRefresh } from './analytics';
 import { buildApp } from './app';
 import { Experiments, saveExperiment } from './experiments';
@@ -11,7 +11,7 @@ import { loadLive } from './store';
 async function main(): Promise<void> {
   const hospital = await loadLive().catch(() => null);
   if (!hospital) {
-    console.error('The database is not ready: run `npm run db:up`, `npm run db:migrate` and `npm run db:seed`, then start the server again.');
+    console.error('The database is not ready. `npm run hospital` prepares it and starts everything; README.md has the single steps.');
     await pool.end();
     process.exitCode = 1;
     return;
@@ -41,8 +41,10 @@ async function main(): Promise<void> {
   const address = await app.listen({ host: process.env.HOST ?? '127.0.0.1', port: Number(process.env.PORT ?? 4310) });
   hospital.start();
   console.log(`hospital server on ${address}`);
-  // Set by the Docker image: the first start also fills the Simulation page.
-  if (process.env.STANDARD_EXPERIMENTS === '1' && !closing) standard = runStandardExperiments(background.signal);
+  // Set by the Docker image and by `npm run hospital`: the first start also fills the pages that show studies.
+  if (process.env.STANDARD_EXPERIMENTS === '1' && !closing) {
+    standard = runTriageStudyOnce(background.signal).then(() => runStandardExperiments(background.signal));
+  }
 }
 
 main().catch((e: unknown) => {

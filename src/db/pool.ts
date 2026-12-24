@@ -19,7 +19,7 @@ types.setTypeParser(1700, Number);
 types.setTypeParser(20, Number);
 
 export const pool = new Pool({
-  connectionString: process.env.DATABASE_URL ?? 'postgres://hospital:hospital@127.0.0.1:5434/hospital',
+  connectionString: process.env.DATABASE_URL ?? 'postgres://hospital:hospital@127.0.0.1:5436/hospital',
   max: 6,
 });
 

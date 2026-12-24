@@ -90,6 +90,10 @@ export function* makePlaces(
       if (room.type === 'reception') {
         for (let turn = 0; turn < 4; turn++) spot('queue', x0 + room.w / 2, zv(4.5 + turn * 0.75), outward, { turn, staffOnly: false }, 0.3);
       }
+      if (room.type === 'triage') {
+        // The nurse, beside the desk and turned to the patient on the chair in front of it.
+        spot('stand', x0 + room.w / 2 - 2.15, zv(3.3), Math.atan2(1.15, north ? 1.1 : -1.1), { staffOnly: true }, 0.4);
+      }
       if (room.type === 'theatre') {
         const mid = x0 + room.w / 2;
         // The patient on the table, the team on both sides of it, and whoever watches the anaesthetic.
@@ -137,6 +141,8 @@ export function* makePlaces(
       for (let tries = 0, found = 0; tries < 30 && found < 3; tries++) {
         const x = x0 + 0.5 + random() * (room.w - 1);
         const z = z0 + 0.8 + random() * (room.d - 1.6);
+        // Nobody stands over the patient at the triage desk.
+        if (room.type === 'triage' && places.some((p) => p.roomId === room.id && p.seat && Math.hypot(p.seat.x - x, p.seat.z - z) < 1.3)) continue;
         if (grid.free(x, z) && add({ ...base, kind: 'stand', at: { x, z }, face: random() * Math.PI * 2 })) found++;
       }
       // A room so full that nothing was found can still be entered.

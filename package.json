@@ -7,6 +7,9 @@
     "node": ">=22.12"
   },
   "scripts": {
+    "hospital": "node scripts/hospital.mjs",
+    "db:start": "node scripts/local-db.mjs start",
+    "db:stop": "node scripts/local-db.mjs stop",
     "db:up": "docker compose up -d --wait db",
     "db:migrate": "tsx src/etl/migrate.ts",
     "db:seed": "tsx src/etl/seed.ts",
@@ -16,8 +19,15 @@
     "build": "vite build",
     "start": "npm run build && npm run server",
     "experiment": "tsx src/etl/run-experiment.ts",
+    "triage:train": "tsx src/etl/train-triage.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:parts": "node scripts/test-parts.mjs",
+    "triage:watch": "tsx src/etl/triage-watch.ts",
+    "triage:study": "tsx src/etl/run-triage-study.ts",
+    "triage:why": "tsx src/etl/triage-why.ts",
+    "triage:beds": "tsx src/etl/triage-beds.ts",
+    "triage:cost": "tsx src/etl/triage-cost.ts"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",

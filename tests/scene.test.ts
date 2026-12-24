@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { BED_SIZE, buildHospital } from '../src/core/building';
 import { QUALITY_STEPS, Quality } from '../src/web/scene/quality';
-import { bedLook, mix, toMode, waitingColour, waitingPressure } from '../src/web/scene/colours';
+import { LEVEL_COLOURS, aiLamp, bedLook, mix, toMode, waitingColour, waitingPressure } from '../src/web/scene/colours';
 import {
   bedPosition, bedTurn, buildingBounds, coreGaps, declutter, floorY, placeLabels, touches, mixPose, posePosition, roomRect, tourPlan,
 } from '../src/web/scene/geometry';
 import type { Pose } from '../src/web/scene/geometry';
-import { sinceIso, waitingFor } from '../src/web/scene/facts';
+import { sinceIso, urgentIn, waitingFor } from '../src/web/scene/facts';
 import {
   IDLE, allowedChoices, alongPath, byDepartment, bedsKey, listDiffers, withLive, floorCounts, movePath, moveRequest, needsReason,
   piecesOf, reduceMove, reasonOk, refusalWords, whyNot,
@@ -53,7 +53,7 @@ describe('start again', () => {
 
 describe('the mode in the address', () => {
   it('takes the four modes and nothing else', () => {
-    expect(['beds', 'waiting', 'zones', 'equipment'].map(toMode)).toEqual(['beds', 'waiting', 'zones', 'equipment']);
+    expect(['beds', 'triage', 'waiting', 'zones', 'equipment'].map(toMode)).toEqual(['beds', 'triage', 'waiting', 'zones', 'equipment']);
     expect([null, undefined, '', 'Zones', 'toString'].map(toMode)).toEqual(['beds', 'beds', 'beds', 'beds', 'beds']);
   });
 });
@@ -256,6 +256,27 @@ describe('pins', () => {
 
   it('drops the less important of two overlapping pins', () => {
     expect([...declutter([pin('a', 0, 1), pin('b', 40, 2), pin('c', 200, 1)])].sort()).toEqual(['b', 'c']);
+  });
+});
+
+describe('triage in 3D', () => {
+  it('has another colour for every level', () => {
+    expect(new Set(Object.values(LEVEL_COLOURS)).size).toBe(5);
+  });
+
+  it('shows with the lamp whether the AI is off, silent, silenced by the watch or speaking', () => {
+    const lamp = (ai: 0 | 1 | 2 | 3, silencedByWatch: string | null = null) => aiLamp({ ai, silencedByWatch });
+    const all = [lamp(0), lamp(1), lamp(1, 'too many warnings'), lamp(2)];
+    expect(new Set(all.map((l) => l.colour)).size).toBe(4);
+    expect(lamp(1, 'too many warnings').words).toBe('Silenced by the watch');
+    expect(lamp(3).words).not.toBe(lamp(2).words);
+  });
+
+  it('counts the patients on level 1 and 2 in the beds of a department', () => {
+    const bed = (bedId: number, acuity: number | null, status = 'occupied') => ({ bedId, acuity, status });
+    const live = { beds: [bed(1, 1), bed(2, 2), bed(3, 3), bed(4, 2), bed(5, null, 'cleaning')] } as unknown as LiveState;
+    expect(urgentIn(new Set([1, 2, 3, 5]), live)).toBe(2);
+    expect(urgentIn(new Set([1]), null)).toBe(0);
   });
 });
 

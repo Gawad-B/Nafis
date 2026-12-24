@@ -1,15 +1,22 @@
 // Every colour of the 3D scene, and the rules that turn hospital data into a colour.
-import type { BedLive, DeptCode, RoomType, Zone } from '../../shared/types';
+import type { Acuity, BedLive, DeptCode, LiveState, RoomType, Zone } from '../../shared/types';
 
 /** The bed colours: the same meaning everywhere in the product. */
 export const BED_COLOURS = { available: '#00b894', occupied: '#257de0', cleaning: '#f2a600', waiting: '#ee7fac' } as const;
 export const ZONE_COLOURS: Record<Zone, string> = { green: '#0aac23', yellow: '#fbb315', red: '#dc3c3d' };
 
-export type Mode = 'beds' | 'waiting' | 'zones' | 'equipment';
+/** The triage level of whoever is in the bed: the colours of the triage page. */
+export const LEVEL_COLOURS: Record<Acuity, string> = { 1: '#dc3c3d', 2: '#f18a59', 3: '#fbb315', 4: '#00b894', 5: '#8794a0' };
+/** A bed without a patient, in the Urgency view. */
+export const NO_LEVEL = '#d9dcde';
+/** The ring round a patient whom triage made more urgent than the real nurse did. */
+export const RAISED = '#6d3fd1';
 
-/** The `mode` of an address (#/?mode=zones): one of the four, anything else is the bed view. */
+export type Mode = 'beds' | 'triage' | 'waiting' | 'zones' | 'equipment';
+
+/** The `mode` of an address (#/?mode=zones): one of the five, anything else is the bed view. */
 export const toMode = (value: string | null | undefined): Mode =>
-  value === 'waiting' || value === 'zones' || value === 'equipment' ? value : 'beds';
+  value === 'triage' || value === 'waiting' || value === 'zones' || value === 'equipment' ? value : 'beds';
 
 /** Building materials: a handful, used everywhere. Muted, as a camera would see them. */
 export const MAT = {
@@ -50,6 +57,15 @@ export function bedLook(bed: Pick<BedLive, 'status' | 'boarding'> | undefined): 
   if (!bed) return 'available';
   if (bed.status === 'occupied' && bed.boarding) return 'waiting';
   return bed.status;
+}
+
+/** What the lamp at the triage desk shows, in a colour and in words. */
+export function aiLamp(triage: Pick<NonNullable<LiveState['triage']>, 'ai' | 'silencedByWatch'>): { colour: string; words: string } {
+  if (triage.ai === 0) return { colour: '#6b747c', words: 'Off' };
+  if (triage.ai === 1) return triage.silencedByWatch
+    ? { colour: '#f2a600', words: 'Silenced by the watch' }
+    : { colour: '#a9b8c4', words: 'Silent: it reads and shows nothing' };
+  return { colour: '#17c3b2', words: triage.ai === 2 ? 'Speaks after the nurse' : 'Speaks after the nurse, and first in a clear emergency' };
 }
 
 export function mix(a: string, b: string, t: number): string {

@@ -100,6 +100,7 @@
   transition: background-color var(--ease), border-color var(--ease), transform var(--ease);
 }
 a.btn { color: var(--ink); text-decoration: none; }
+a.btn-primary { color: var(--on-accent); }
 .btn:hover:not(:disabled, [aria-disabled='true']) { background: var(--bg); border-color: var(--control-line); }
 .btn:active:not(:disabled, [aria-disabled='true']) { transform: scale(0.98); }
 .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }

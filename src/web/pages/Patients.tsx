@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { DeptCode, Paged, PatientDetail, PatientSummary } from '../../shared/types';
-import { ACUITY_NAMES, DEPT_NAMES, fmtDateTime, fmtMin, fmtNum } from '../format';
+import { ACUITY_NAMES, DEPT_NAMES, fmtDateTime, fmtMin, fmtNum, fmtPct } from '../format';
 import { useLive } from '../live';
 import { navigate, useRoute } from '../router';
 import { AcuityBadge, Button, Chips, DataTag, Drawer, Page, Panel, Pill, TabPanel, Table, Tabs, Tip } from '../ui';
@@ -11,6 +11,7 @@ import { describeDiagnosis } from './core/diagnosis';
 import { ISOLATION_NAMES, SEX_NAMES, STATUS_NAMES, STATUS_TONES, methodName, plural } from './core/helpers';
 import { Disconnected, HeldNote, Remote, useRestart } from './core/parts';
 import { useSteady } from './core/steady';
+import { OUTCOMES } from './triage/parts';
 import './patients.css';
 
 const PAGE = 25;
@@ -74,6 +75,49 @@ function Part({ title, tag, note, children }: { title: string; tag: 'real' | 'de
   );
 }
 
+const BY: Record<string, string> = { duty_nurse: 'The duty nurse', triage_nurse: 'The triage nurse' };
+const CALM: Record<string, string> = {
+  quiet: 'The AI had no warning.', unsure: 'The AI was not sure, which is no reason for a warning.', unreadable: 'The AI could not read this patient.',
+};
+
+/** The triage step by step: who said what, in the order in which it happened, and what became of the patient. */
+function TriageStory({ t }: { t: NonNullable<PatientDetail['triage']> }) {
+  const { ai } = t;
+  return (
+    <Part title="Triage in this hospital" tag="generated" note="The nurse chooses first, then the AI may argue for more urgency, and a person decides.">
+      <ol className="stays">
+        <li>
+          <strong>{BY[t.nurseBy] ?? t.nurseBy} chose level {t.nurseLevel}</strong>
+          <span className="sub">{fmtDateTime(t.nurseAt)}</span>
+        </li>
+        <li>
+          {ai === null ? 'The AI was off or silent.' : ai.level === null ? CALM[ai.state] : (
+            <>
+              <strong>The AI {t.answer === null ? 'agreed: level' : 'argued for level'} {ai.level}</strong>
+              {ai.reasons.map((r) => <span className="sub" key={r}>{r}</span>)}
+            </>
+          )}
+          {ai?.risk != null && <span className="sub">Estimated chance of intensive care or death: {ai.risk < 0.01 ? 'under 1%' : fmtPct(ai.risk)}</span>}
+        </li>
+        <li>
+          <strong>Level {t.finalLevel} is in force</strong>
+          <span className="sub">
+            {t.answer === 'accepted' ? 'The warning was accepted.' : t.answer === 'rejected' ? 'The warning was turned down.'
+              : t.answer === 'unanswered' ? 'Nobody answered the warning in time.' : 'There was nothing to answer.'}
+            {t.reason && ` Reason: “${t.reason}”.`}{t.senior && ' A senior nurse or doctor agreed.'}
+          </span>
+        </li>
+        {t.truth && (
+          <li>
+            <strong>The real patient {OUTCOMES[t.truth.outcome]}</strong>
+            {t.truth.critical && <span className="sub over">Critical. {t.finalLevel <= 2 ? 'The level in force shows it.' : 'The level in force does not show it.'}</span>}
+          </li>
+        )}
+      </ol>
+    </Part>
+  );
+}
+
 function Detail({ p }: { p: PatientDetail }) {
   const v = p.vitals;
   return (
@@ -83,14 +127,14 @@ function Detail({ p }: { p: PatientDetail }) {
         <dl className="facts">
           <dt>Age</dt><dd>{p.age} years</dd>
           <dt>Sex</dt><dd>{SEX_NAMES[p.sex]}</dd>
-          <dt>Triage</dt>
+          <dt>{p.triage ? 'Triage level of the real nurse' : 'Triage'}</dt>
           <dd>
-            <AcuityBadge acuity={p.acuity} />
+            {p.triage?.truth?.nurseLevel ? <AcuityBadge acuity={p.triage.truth.nurseLevel} /> : <AcuityBadge acuity={p.triage ? p.triage.nurseLevel : p.acuity} />}
             {p.acuityImputed && <span className="sub">{ESTIMATED}</span>}
           </dd>
           <dt>Diagnosis code</dt>
           <dd>
-            {p.diagnosis ?? 'Not recorded'}
+            {p.diagnosis ?? (p.acuity === null ? 'Held back until the triage is done' : 'Not recorded')}
             {p.diagnosis && <DiagnosisWords code={p.diagnosis} />}
           </dd>
           <dt>Wait for a bed in the source hospital’s emergency department</dt><dd>{p.realBoardedMin === null ? 'Not recorded' : fmtMin(p.realBoardedMin)}</dd>
@@ -111,6 +155,7 @@ function Detail({ p }: { p: PatientDetail }) {
           <dt>Oxygen saturation</dt><dd>{measured(v.spo2, '%')}</dd>
         </dl>
       </Part>
+      {p.triage && <TriageStory t={p.triage} />}
       <Part title="Isolation" tag="derived" note="Set by a stated rule from the diagnosis code.">
         <p>{ISOLATION_NAMES[p.isolation]}</p>
       </Part>

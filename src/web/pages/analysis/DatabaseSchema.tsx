@@ -8,11 +8,13 @@ type Point = [number, number];
 
 // Left to right: what hangs off a visit, the visit, the bed side, the department, what hangs off a department.
 const BOX_LIST: { name: string; x: number; y: number; w: number; h?: number; lines: string[] }[] = [
-  { name: 'nhamcs_ed', x: 2, y: 10, w: 132, lines: ['id PK', 'age, sex, triage'] },
-  { name: 'patient', x: 2, y: 110, w: 132, lines: ['id PK', 'source_visit_id FK', 'code, age'] },
-  { name: 'care_phase', x: 2, y: 220, w: 132, lines: ['visit_id PK FK', 'seq PK', 'unit, minutes'] },
-  { name: 'admission', x: 2, y: 320, w: 132, lines: ['id PK', 'visit_id FK', 'admitted_at'] },
-  { name: 'ed_visit', x: 168, y: 10, w: 126, h: 404, lines: ['id PK', 'patient_id FK', 'bay_bed_id FK', 'arrival_at', 'acuity'] },
+  { name: 'nhamcs_triage', x: 2, y: 10, w: 132, lines: ['visit_id PK FK', 'outcome, reasons'] },
+  { name: 'nhamcs_ed', x: 2, y: 104, w: 132, lines: ['id PK', 'age, sex, triage'] },
+  { name: 'patient', x: 2, y: 198, w: 132, lines: ['id PK', 'source_visit_id FK', 'code, age'] },
+  { name: 'care_phase', x: 2, y: 300, w: 132, lines: ['visit_id PK FK', 'seq PK', 'unit, minutes'] },
+  { name: 'admission', x: 2, y: 400, w: 132, lines: ['id PK', 'visit_id FK', 'admitted_at'] },
+  { name: 'ed_visit', x: 168, y: 10, w: 126, h: 490, lines: ['id PK', 'patient_id FK', 'bay_bed_id FK', 'arrival_at', 'acuity'] },
+  { name: 'triage', x: 168, y: 536, w: 126, lines: ['visit_id PK FK', 'nurse_level', 'ai_level, answer', 'final_level'] },
   { name: 'bed_request', x: 334, y: 10, w: 200, lines: ['id PK', 'visit_id FK', 'from_bed_id FK', 'from_dept FK', 'status'] },
   { name: 'bed_assignment', x: 334, y: 156, w: 140, lines: ['id PK', 'request_id FK', 'visit_id FK', 'bed_id FK', 'assigned_at'] },
   { name: 'bed', x: 334, y: 302, w: 200, lines: ['id PK', 'room_id + dept FK', 'dept FK', 'visit_id FK', 'code, status'] },
@@ -35,10 +37,12 @@ export const BOXES = BOX_LIST.map((b) => ({ name: b.name, left: b.x, right: b.x 
  * `unique`: at most one row may point to a target. `optional`: the column may be empty.
  */
 const KEYS: { from: string; column: string; to: string; points: [Point, Point]; unique?: true; optional?: true }[] = [
-  { from: 'patient', column: 'source_visit_id', to: 'nhamcs_ed', points: [[68, 110], [68, 74]] },
-  { from: 'ed_visit', column: 'patient_id', to: 'patient', points: [[168, 150], [134, 150]] },
-  { from: 'care_phase', column: 'visit_id', to: 'ed_visit', points: [[134, 260], [168, 260]] },
-  { from: 'admission', column: 'visit_id', to: 'ed_visit', points: [[134, 360], [168, 360]], unique: true },
+  { from: 'patient', column: 'source_visit_id', to: 'nhamcs_ed', points: [[68, 198], [68, 168]] },
+  { from: 'nhamcs_triage', column: 'visit_id', to: 'nhamcs_ed', points: [[68, 74], [68, 104]], unique: true },
+  { from: 'triage', column: 'visit_id', to: 'ed_visit', points: [[231, 536], [231, 500]], unique: true },
+  { from: 'ed_visit', column: 'patient_id', to: 'patient', points: [[168, 238], [134, 238]] },
+  { from: 'care_phase', column: 'visit_id', to: 'ed_visit', points: [[134, 340], [168, 340]] },
+  { from: 'admission', column: 'visit_id', to: 'ed_visit', points: [[134, 440], [168, 440]], unique: true },
   { from: 'bed_request', column: 'visit_id', to: 'ed_visit', points: [[334, 66], [294, 66]] },
   { from: 'bed_assignment', column: 'visit_id', to: 'ed_visit', points: [[334, 212], [294, 212]] },
   { from: 'bed', column: 'visit_id', to: 'ed_visit', points: [[334, 334], [294, 334]], unique: true, optional: true },
@@ -128,6 +132,9 @@ const RULES = [
   'A stay cannot end before it starts.',
   'An override and a transfer must have a written reason.',
   'A stay answers a bed request and has a waiting time, unless it is a transfer. Then it has neither.',
+  'The AI can only make a patient more urgent. A level that differs from the nurse’s needs a warning that was accepted.',
+  'Turning down a warning of the AI needs a written reason, and the final level is never set by the AI.',
+  'Every row of the log is sealed with a fingerprint of itself and of the row before it, so a later change shows.',
   'Every save of the engine state gets a new revision, whichever program saves it.',
   'Risk scores are 1 to 5. There is at most one saved engine state.',
 ];

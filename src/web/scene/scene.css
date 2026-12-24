@@ -120,6 +120,8 @@
 .hv-row:hover { background: var(--accent-soft); border-color: var(--accent); }
 .hv-row-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .hv-row-detail, .hv-muted { color: var(--ink-2); font-size: 13px; }
+.hv-status i.hv-lamp { border-radius: 50%; }
+.hv-status.hv-wrap { white-space: normal; }
 .hv-status { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .hv-plain li { display: flex; flex-direction: column; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .hv-link { padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }

@@ -1,6 +1,8 @@
 # `docker compose up -d --build --wait` starts the database and the app; `npm run db:up` starts only the database.
 # The password is a development default: both ports are bound to this machine only.
-name: smart-hospital
+# This name and the database port differ from those before the triage desk (smart-hospital, 5434): a hospital saved back
+# then holds no triage data, so this version starts with a database of its own and leaves the old one alone.
+name: nafis
 services:
   db:
     image: postgres:17-alpine
@@ -8,7 +10,7 @@ services:
       POSTGRES_USER: hospital
       POSTGRES_PASSWORD: hospital
       POSTGRES_DB: hospital
-    ports: ["127.0.0.1:${DB_PORT:-5434}:5432"]
+    ports: ["127.0.0.1:${DB_PORT:-5436}:5432"]
     volumes: ["db-data:/var/lib/postgresql/data"]
     command: postgres -c shared_buffers=128MB -c max_connections=20
     mem_limit: 512m

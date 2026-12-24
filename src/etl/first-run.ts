@@ -1,5 +1,5 @@
-// Docker only. Run before the server: brings the database up to date and fills it when it holds no hospital yet.
-// The server then runs the three standard experiments with `runStandardExperiments`.
+// For Docker and `npm run hospital`. Run before the server: brings the database up to date and fills it when it holds no hospital yet.
+// The server then runs the three standard experiments and the study of triage, those that are not stored yet.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { constants, setPriority } from 'node:os';
@@ -85,6 +85,34 @@ export async function runStandardExperiments(signal: AbortSignal, steps: Experim
     }
   } catch (e) {
     if (!signal.aborted) steps.log(`the standard experiments stopped: ${describe(e)}`);
+  }
+}
+
+export interface TriageStudySteps {
+  /** The largest number of simulated hospitals in a stored study of triage; 0 when there is none. */
+  largest(): Promise<number>;
+  run(signal: AbortSignal): Promise<void>;
+  log(text: string): void;
+}
+
+/** So many hospitals: with the 40 of the first plan the effect on all critical patients together stayed unclear. */
+export const TRIAGE_REPLICATES = 200;
+
+const storedTriage: TriageStudySteps = {
+  largest: async () =>
+    (await pool.query<{ n: number | null }>("SELECT max((config->>'replicates')::int) AS n FROM ops.triage_study")).rows[0].n ?? 0,
+  run: (signal) => runScript('src/etl/run-triage-study.ts', ['--replicates', String(TRIAGE_REPLICATES)], signal, true),
+  log: (text) => console.log(text),
+};
+
+/** The study of triage in the whole hospital, unless one of that size is stored. Never throws. */
+export async function runTriageStudyOnce(signal: AbortSignal, steps: TriageStudySteps = storedTriage): Promise<void> {
+  try {
+    if (signal.aborted || (await steps.largest()) >= TRIAGE_REPLICATES || signal.aborted) return;
+    steps.log('running the study of triage in the background');
+    await steps.run(signal);
+  } catch (e) {
+    if (!signal.aborted) steps.log(`the study of triage stopped: ${describe(e)}`);
   }
 }
 
