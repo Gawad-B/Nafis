@@ -9,10 +9,13 @@ import { Page } from './ui';
 const HospitalView = lazy(() => import('./scene/HospitalView'));
 const PAGES: Record<string, ComponentType> = {
   '/overview': lazy(() => import('./pages/Overview')),
+  '/triage': lazy(() => import('./pages/Triage')),
   '/queue': lazy(() => import('./pages/Queue')),
   '/patients': lazy(() => import('./pages/Patients')),
   '/staff': lazy(() => import('./pages/Staff')),
   '/equipment': lazy(() => import('./pages/Equipment')),
+  '/ai': lazy(() => import('./pages/AiControl')),
+  '/practice': lazy(() => import('./pages/Practice')),
   '/simulation': lazy(() => import('./pages/Simulation')),
   '/zones': lazy(() => import('./pages/Zones')),
   '/layout': lazy(() => import('./pages/Layout')),

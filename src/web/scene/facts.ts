@@ -11,6 +11,11 @@ export function waitingFor(dept: DeptCode, live: LiveState | null): number {
   return live.departments.find((d) => d.code === dept)?.pending ?? 0;
 }
 
+/** Patients in a department's beds whom triage put on level 1 or 2. */
+export function urgentIn(beds: ReadonlySet<number>, live: LiveState | null): number {
+  return live?.beds.filter((b) => beds.has(b.bedId) && b.status === 'occupied' && b.acuity !== null && b.acuity <= 2).length ?? 0;
+}
+
 /**
  * The virtual time at minute `sinceMin`, worked out from "now". Virtual time has no time zone, so it is
  * counted as UTC on the way in and on the way out and never shifts with the reader's clock.

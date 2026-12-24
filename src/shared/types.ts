@@ -1,5 +1,7 @@
 // The contract between core, etl, server and web. Types only, no logic.
 // Time inside the engine is whole minutes since the hospital epoch (a midnight).
+import type { TriageFacts } from '../core/triage/facts';
+import type { Reading } from '../core/triage/model';
 
 export type DeptCode =
   | 'ER' | 'RAD' | 'OPD' | 'OR' | 'ICU' | 'LAB'
@@ -11,7 +13,7 @@ export type Sex = 'F' | 'M';
 export type BedStatus = 'available' | 'occupied' | 'cleaning';
 export type Policy = 'fcfs' | 'priority' | 'optimiser';
 export type Zone = 'green' | 'yellow' | 'red';
-export type Role = 'viewer' | 'bed_manager';
+export type Role = 'viewer' | 'triage_nurse' | 'bed_manager' | 'clinical_lead';
 
 // ---------- Building ----------
 
@@ -73,6 +75,46 @@ export interface CareCase {
   isolation: Isolation;
   needsVentilator: boolean;
   phases: CasePhase[];
+  /** Left out in tests and studies of the beds alone: the patient then keeps `acuity`. */
+  triage?: TriageCase;
+}
+
+/** What the triage desk can know about a visit, and what became of the patient, which no desk can know. */
+export interface TriageCase {
+  facts: TriageFacts;
+  /** Group of the patient's real hospital, 0 to 4: picks the version of the AI that never saw it. */
+  fold: number;
+  /** A real nurse gave `acuity`. false: that hospital wrote none down, and it was copied from a similar patient. */
+  nurseKnown: boolean;
+  /** Intensive care or death. Only for scoring, after the decision. */
+  critical: boolean;
+  outcome: 'died' | 'intensive_care' | 'admitted' | 'home';
+}
+
+/** 0 off, 1 silent (reads, shows nothing), 2 second reading after the nurse, 3 the same and an alarm in a clear emergency. */
+export type AiAuthority = 0 | 1 | 2 | 3;
+/** Breakdowns that can be switched on to see whether the watch notices them. */
+export type AiFault = 'oximeter' | 'cuff' | 'thermometer' | 'dead';
+export interface TriageConfig {
+  /** auto: the duty nurse gives the level that the real nurse gave. manual: a person at the triage page decides. */
+  mode: 'auto' | 'manual';
+  ai: AiAuthority;
+  /** Share of the AI's warnings that the duty nurse accepts, 0..1. */
+  accept: number;
+  fault: AiFault | null;
+}
+/** unanswered: the duty nurse took over before the person at the desk had answered. */
+export type TriageAnswer = 'accepted' | 'rejected' | 'unanswered';
+export interface TriageNote {
+  nurseLevel: Acuity; nurseBy: string; nurseMin: number;
+  /** null: the AI was off. `shown` is false when it was silent. */
+  ai: (Reading & { shown: boolean }) | null;
+  /** null: there was no warning to answer. */
+  answer: TriageAnswer | null;
+  reason: string | null;
+  /** A senior nurse or doctor agreed to turn the warning down. */
+  senior: boolean;
+  finalLevel: Acuity; finalBy: string;
 }
 
 export interface NurseRoster {
@@ -82,7 +124,11 @@ export interface NurseRoster {
   overrides: Record<string, number>;
 }
 
-export interface EngineConfig { policy: Policy; mode: 'auto' | 'manual'; cleaningMinutes: number }
+export interface EngineConfig {
+  policy: Policy; mode: 'auto' | 'manual'; cleaningMinutes: number;
+  /** Left out: there is no triage desk, and every patient keeps the level of the source. */
+  triage?: TriageConfig;
+}
 
 export interface PendingRequest {
   id: number;
@@ -118,6 +164,9 @@ export interface Suggestion {
 
 export type EngineEvent =
   | { t: number; kind: 'ed_arrive'; caseId: number }
+  | { t: number; kind: 'triage'; caseId: number; note: TriageNote }
+  /** The AI's authority changed: by a person, or by the watch, which can only lower it. */
+  | { t: number; kind: 'ai'; from: AiAuthority; to: AiAuthority; by: string; reason: string }
   | { t: number; kind: 'ed_roomed'; caseId: number; bedId: number | null }
   | { t: number; kind: 'ed_leave'; caseId: number; bedId: number | null }
   | { t: number; kind: 'request'; request: PendingRequest }
@@ -145,6 +194,110 @@ export interface BedState {
 
 /** Plain JSON. Restoring it must continue exactly as if the engine had never stopped. */
 export interface EngineSnapshot { version: 1; nowMin: number; config: EngineConfig; data: unknown }
+
+// ---------- API: triage ----------
+
+/** One patient at the desk. The AI's reading is there only after the nurse has chosen, and only if it warns. */
+export interface TriagePatient {
+  caseId: number; code: string; age: number; sex: Sex;
+  ambulance: boolean | null;
+  arrivedAt: string; waitedMin: number;
+  /** Minutes until the duty nurse takes over; null while the duty nurse does the triage anyway. */
+  dutyNurseInMin: number | null;
+  /** Reasons for the visit in words, the main one first. */
+  complaints: string[];
+  vitals: { resp: number | null; spo2: number | null; sbp: number | null; pulse: number | null; temp: number | null; pain: number | null };
+  conditions: number;
+  nurseLevel: Acuity | null;
+  warning: Reading | null;
+  alarm: string[] | null;
+}
+export interface TriageDesk {
+  mode: TriageConfig['mode']; ai: AiAuthority;
+  queue: TriagePatient[];
+}
+/** After the final decision: what the real nurse chose, and what became of the real patient. */
+export interface TriageTruth { nurseLevel: Acuity | null; outcome: TriageCase['outcome']; critical: boolean }
+export type TriageStep =
+  | { done: false; warning: Reading }
+  | { done: true; note: TriageNote; truth: TriageTruth | null };
+export interface DeskBody { mode: TriageConfig['mode']; hold?: boolean }
+export interface LevelBody { level: Acuity }
+export interface AnswerBody { accept: boolean; reason?: string; senior?: boolean }
+export interface AuthorityBody { to: AiAuthority; reason: string }
+export interface AiSettingsBody { accept?: number; fault?: AiFault | null }
+
+export interface Tally { patients: number; critical: number; missed: number; overcalled: number }
+export interface TriageRecord {
+  /** Finished triages of patients who have a real nurse level. */
+  nurse: Tally; final: Tally;
+  warnings: { shown: number; accepted: number; rejected: number; unanswered: number; criticalAccepted: number; criticalRejected: number };
+  watch: {
+    expected: number; limit: number; window: number;
+    /** Share of warnings in a moving window, oldest first. */
+    points: { at: string; share: number }[];
+  };
+  changes: { at: string; actor: string; detail: string }[];
+}
+/** The nurse alone, or the nurse with the AI's second reading and the share of warnings accepted. */
+export type StudyArm = 'nurse' | 'accept5' | 'accept50' | 'accept100';
+export type StudyConfig = ExperimentConfig;
+export interface StudyMetrics {
+  patients: number; critical: number;
+  missedShare: number; overcalledShare: number;
+  doctorCriticalMin: number; doctorOverlookedMin: number; doctorOthersMin: number;
+  bedCriticalMin: number; bedOverlookedMin: number; bedOthersMin: number;
+  /** Caught: overlooked by the nurse, and the AI warns about them. The rest: all other critical patients. */
+  caught: number; doctorCaughtMin: number; bedCaughtMin: number; bedCriticalRestMin: number;
+  warningsPerDay: number;
+}
+export interface StudyResult {
+  arm: StudyArm;
+  mean: StudyMetrics; ci: StudyMetrics;
+  /** Paired difference to the nurse alone, 95% interval; null for the nurse alone. */
+  diff: Record<keyof StudyMetrics, { mean: number; lo: number; hi: number }> | null;
+}
+// ---------- API: practice ----------
+
+export type PracticeCondition = 'ai_first' | 'nurse_first';
+/** What the AI says in a practice case: its warning, or that it has none. */
+export interface PracticeAdvice { level: 1 | 2 | null; reasons: string[] }
+export interface PracticeCase {
+  position: number; total: number; condition: PracticeCondition;
+  patient: Pick<TriagePatient, 'age' | 'sex' | 'ambulance' | 'complaints' | 'vitals' | 'conditions'>;
+  committed: Acuity | null;
+  /** null while it is sealed: the person has to choose first. */
+  advice: PracticeAdvice | null;
+}
+export interface PracticeOutcome {
+  position: number; condition: PracticeCondition; complaint: string;
+  committed: Acuity | null; final: Acuity; nurse: Acuity; advice: PracticeAdvice; outcome: TriageCase['outcome']; critical: boolean;
+}
+/** The next case, or everything that happened when there is none left. */
+export type PracticeStep = { code: string; next: PracticeCase; result: null } | { code: string; next: null; result: PracticeOutcome[] };
+export interface PracticeTally {
+  condition: PracticeCondition;
+  /** Critical patients with a right warning, and how many of them ended at level 1 or 2. */
+  rightWarnings: number; rightFollowed: number;
+  /** Patients who were not critical, with a false alarm, and how many of them ended at level 1 or 2. */
+  falseAlarms: number; falseFollowed: number;
+  /** Critical patients about whom the AI had no warning, and how many of them ended at level 1 or 2. */
+  silent: number; silentCaught: number;
+  seconds: number;
+}
+export interface PracticeSummary {
+  approval: { by: string; details: string; at: string } | null;
+  people: number; needed: number;
+  /** null until enough people have finished. */
+  tallies: PracticeTally[] | null;
+  /** Nurse first: warnings after a level of 3 to 5, and how many were accepted. */
+  accepted: { warnings: number; accepted: number } | null;
+}
+
+export interface ExperimentJob { running: boolean; done: number; total: number; error: string | null; resultId: number | null }
+export interface StoredStudy { id: number; createdAt: string; config: StudyConfig; results: StudyResult[]; ms: number }
+
+export interface LogCheck { rows: number; brokenAt: number | null; lastSeal: string | null }
 
 // ---------- API: live hospital ----------
 
@@ -180,7 +333,17 @@ export interface LiveState {
   run?: string;
   beds: BedLive[];
   departments: DeptLive[];
-  ed: { waiting: number; inBays: number; hallway: number; boarding: number };
+  ed: { waiting: number; inBays: number; hallway: number; boarding: number; atTriage?: number };
+  /** Left out where the hospital has no triage desk. */
+  triage?: {
+    mode: TriageConfig['mode']; ai: AiAuthority; accept: number; fault: AiFault | null;
+    /** Does the clock wait while a patient is at a desk with a person? And does it wait right now? */
+    hold: boolean; holding: boolean;
+    /** Patients whom triage made more urgent than the nurse's first level, and who are still in the hospital. */
+    raised: number[];
+    /** The last change of the AI's authority was made by the watch, and nobody has given it back. */
+    silencedByWatch: string | null;
+  };
   kpis: {
     /** Inpatient beds only, 0..1. */
     occupancy: number;
@@ -238,7 +401,8 @@ export interface ClockBody {
 
 export interface PatientSummary {
   id: number; code: string; age: number; sex: Sex;
-  acuity: Acuity; acuityImputed: boolean; diagnosis: string | null; isolation: Isolation;
+  /** The level now in force; null while the patient is at the triage desk. */
+  acuity: Acuity | null; acuityImputed: boolean; diagnosis: string | null; isolation: Isolation;
   arrivedAt: string;
   status: 'waiting' | 'in_ed' | 'boarding' | 'inpatient' | 'discharged' | 'left_ed';
   dept: DeptCode | null; bedCode: string | null;
@@ -253,6 +417,8 @@ export interface PatientDetail extends PatientSummary {
   /** Minutes this patient really boarded in the source hospital. */
   realBoardedMin: number | null;
   losDays: number | null; losImputed: boolean;
+  /** Left out while the level is not final, and where the hospital has no triage desk. */
+  triage?: (TriageNote & { nurseAt: string; finalAt: string; truth: TriageTruth | null }) | null;
   stays: { bedCode: string; dept: DeptCode; from: string; to: string | null; method: string; waitMin: number | null; override: boolean; transfer: boolean; reason: string | null }[];
 }
 

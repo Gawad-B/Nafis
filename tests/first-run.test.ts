@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstRun, runStandardExperiments, type FirstRunSteps } from '../src/etl/first-run';
+import { TRIAGE_REPLICATES, firstRun, runStandardExperiments, runTriageStudyOnce, type FirstRunSteps } from '../src/etl/first-run';
 import type { ExperimentConfig } from '../src/shared/types';
 import { isPlanned } from '../src/web/pages/analysis/helpers';
 
@@ -45,6 +45,29 @@ describe('first run', () => {
     const s = steps({ missingFiles: () => ['data/raw/nhamcs/ed2022.zip'] });
     await expect(s.run()).rejects.toThrow(/data\/raw\/nhamcs\/ed2022\.zip.*data\/README\.md/);
     expect(s.done).toEqual(['migrate']);
+  });
+});
+
+describe('the study of triage at the first start', () => {
+  const start = async (largest: () => Promise<number>, run: () => Promise<void> = async () => {}) => {
+    let ran = 0;
+    const log: string[] = [];
+    await runTriageStudyOnce(new AbortController().signal, {
+      largest, run: () => { ran++; return run(); }, log: (text) => log.push(text),
+    });
+    return { ran, log };
+  };
+
+  it('runs when none of the full size is stored, and only then', async () => {
+    expect((await start(async () => 0)).ran).toBe(1);
+    expect((await start(async () => 40)).ran).toBe(1);
+    expect((await start(async () => TRIAGE_REPLICATES)).ran).toBe(0);
+  });
+
+  it('does not stop the server when it fails', async () => {
+    const { log } = await start(async () => 0, async () => Promise.reject(new Error('broken')));
+    expect(log.at(-1)).toContain('broken');
+    expect((await start(async () => Promise.reject(new Error('no database')))).ran).toBe(0);
   });
 });
 

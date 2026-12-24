@@ -16,15 +16,16 @@ import {
 } from './generate';
 import { readIcuStays } from './mimic';
 import { readNhamcs } from './nhamcs';
+import { factsOf, isCritical, readTriage } from './nhamcs-triage';
 
 const started = Date.now();
 const log = (text: string): void => console.log(`[${((Date.now() - started) / 1000).toFixed(1)}s] ${text}`);
 
 // Everything the seed writes, the warehouse facts that point at it included.
-const TABLES = `raw.nhamcs_ed, raw.mimic_icu_stay, ops.data_source, ops.slot, ops.department, ops.room, ops.bed,
+const TABLES = `raw.nhamcs_ed, raw.nhamcs_triage, raw.mimic_icu_stay, ops.data_source, ops.slot, ops.department, ops.room, ops.bed,
   ops.patient, ops.ed_visit, ops.care_phase, ops.bed_request, ops.bed_assignment, ops.admission, ops.staff,
   ops.shift_assignment, ops.equipment, ops.department_risk, ops.department_flow, ops.kpi_target,
-  ops.audit_log, ops.engine_state, ops.experiment, dw.fact_ed_visit, dw.fact_bed_assignment`;
+  ops.triage, ops.triage_study, ops.audit_log, ops.engine_state, ops.experiment, dw.fact_ed_visit, dw.fact_bed_assignment`;
 const GIVE_UP_S = 60;
 
 async function loadBuilding(c: PoolClient, model: HospitalModel): Promise<void> {
@@ -50,7 +51,7 @@ async function loadTimeline(
     const v = visitOf(i);
     return {
       id: k.id, patient_id: k.id, arrival_at: minToIso(k.arrivalMin), planned_room_at: minToIso(k.roomedMin),
-      planned_end_at: minToIso(k.edEndMin), acuity: k.acuity, acuity_imputed: v.imputed.acuity,
+      planned_end_at: minToIso(k.edEndMin), acuity: k.acuity, nurse_acuity: k.acuity, acuity_imputed: v.imputed.acuity,
       wait_imputed: v.imputed.wait, los_imputed: v.imputed.los, diagnosis: v.diagnosis, isolation: k.isolation,
       needs_ventilator: k.needsVentilator, admitted: v.admitted, los_days: v.admitted ? v.losDays : null,
     };
@@ -118,6 +119,11 @@ async function describeSources(c: PoolClient, prepared: PreparedVisit[]): Promis
       note: `Simulated by the engine (priority method, automatic) up to ${minToIso(LIVE_START_MIN)}.`, url: null,
     },
     {
+      name: 'Triage readings', kind: 'derived', row_count: await count(['ops.triage']),
+      note: 'What the triage AI said about each patient, computed from the real values by a version that never saw the hospital of that patient.',
+      url: null,
+    },
+    {
       name: 'Risk scores and department flows', kind: 'generated',
       row_count: await count(['ops.department_risk', 'ops.department_flow']),
       note: 'Chosen for the zoning and layout exercises; not measured.', url: null,
@@ -132,6 +138,8 @@ async function describeSources(c: PoolClient, prepared: PreparedVisit[]): Promis
 
 async function seed(c: PoolClient): Promise<void> {
   const raw: RawVisit[] = readNhamcs();
+  // The number of the hospital is used to group the visits and then left behind.
+  const triage = readTriage().map(({ hospital: _, ...row }) => row);
   const icuStays = readIcuStays();
   log(`read ${raw.length} CDC visits and ${icuStays.length} MIMIC admissions`);
 
@@ -140,6 +148,7 @@ async function seed(c: PoolClient): Promise<void> {
     onSlow: () => log(`another program is reading the database, waiting for it (at most ${GIVE_UP_S} s)`),
   });
   await insertRows(c, 'raw.nhamcs_ed', raw);
+  await insertRows(c, 'raw.nhamcs_triage', triage);
   await insertRows(c, 'raw.mimic_icu_stay', icuStays);
   log('raw data loaded');
 
@@ -149,7 +158,16 @@ async function seed(c: PoolClient): Promise<void> {
   const generated = generateCases(prepared, {
     days: TIMELINE_DAYS, perDay: BASE_ARRIVALS_PER_DAY, seed: SEED, icuShare: await loadIcuShare(c),
   });
-  const cases = generated.map((g) => g.case);
+  const cases = generated.map((g): CareCase => {
+    const [visit, extra] = [raw[g.sourceId - 1], triage[g.sourceId - 1]];
+    return {
+      ...g.case,
+      triage: {
+        facts: factsOf(visit, extra), fold: extra.fold, critical: isCritical(extra.outcome), outcome: extra.outcome,
+        nurseKnown: toSourceVisit(visit).acuity !== null,
+      },
+    };
+  });
   await loadBuilding(c, model);
   await loadTimeline(c, cases, new Map(prepared.map((v) => [v.id, v])), generated.map((g) => g.sourceId));
   await loadResources(c, model, roster);

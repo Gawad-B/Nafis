@@ -31,6 +31,7 @@ import type { Pick } from './picking';
 import { buildSite } from './site';
 import { roomsNow } from './zoneFacts';
 import type { ZoneKey } from './zoneFacts';
+import { TriageLamp } from './triageView';
 import { ZoneView } from './zoneView';
 import { HAZE, SUN_DIR, buildHills, buildSky } from './sky';
 import { makeTextures, shadowTexture } from './textures';
@@ -138,6 +139,8 @@ export function createHospitalScene(
   scene.add(site.group, buildHills(trash, centre.x, centre.z), ...layers.map((l) => l.group));
   const interiors = Array.from({ length: floors }, (_, floor) => buildInterior(model, floor, shapes, trash, tex, foliage, contact, photos, hospital.transitions));
   scene.add(...interiors.map((i) => i.group));
+  const lamp = TriageLamp.in(model, trash);
+  if (lamp) interiors[lamp.floor].group.add(lamp.group);
   // Before the beds are added: the people read what stands on each floor from its meshes.
   const people = new PeopleView(model, hospital, interiors.map((i) => i.group), shapes, trash, contact);
   // Cars and the people outside, on the site, which is always shown.
@@ -178,7 +181,10 @@ export function createHospitalScene(
   let tour: { steps: TourStep[]; index: number; timer?: ReturnType<typeof setTimeout> } | null = null;
 
   const aspect = () => Math.max(0.35, (size.w - inset.left - inset.right) / size.h);
-  const xray = () => mode === 'equipment' && floor === null;
+  /** Two views look through the closed building at every bed at once. */
+  const seesThrough = () => mode === 'equipment' || mode === 'triage';
+  const xray = () => seesThrough() && floor === null;
+  const ringBeds = () => beds.setRings(mode === 'equipment' ? data.flagged : null, mode === 'triage' ? new Set(live?.triage?.raised) : null);
 
   // ---------- Render loop ----------
   let raf = 0;
@@ -430,6 +436,7 @@ export function createHospitalScene(
   function applyMode() {
     const equipment = mode === 'equipment';
     const zoned = mode === 'zones';
+    const triage = mode === 'triage';
     // Everything but the zone colours steps back: the scene is exposed lower and the furniture greyed.
     renderer.toneMappingExposure = zoned ? EXPOSURE * 0.72 : EXPOSURE;
     zones.show(zoned);
@@ -438,10 +445,10 @@ export function createHospitalScene(
     beds.setGrey(zoned);
     for (const interior of interiors) {
       // The equipment stands out against a greyed hospital.
-      for (const material of interior.plain) material.color.setScalar(equipment ? 0.62 : zoned ? 0.7 : 1);
-      interior.equipment.color.set(equipment ? '#4fd8c0' : zoned ? '#8c8c8c' : '#ffffff');
+      for (const material of interior.plain) material.color.setScalar(equipment || triage ? 0.62 : zoned ? 0.7 : 1);
+      interior.equipment.color.set(equipment ? '#4fd8c0' : zoned || triage ? '#8c8c8c' : '#ffffff');
     }
-    beds.setFlagged(equipment ? data.flagged : null);
+    ringBeds();
     repaint();
     applyDetail();
     applyLayers();
@@ -479,7 +486,7 @@ export function createHospitalScene(
       floor = value;
       rig.solid = value === null;
       selected.hide();
-      if (mode === 'equipment') applyDetail();
+      if (seesThrough()) applyDetail();
       if (options.instant) {
         layers.forEach((_, i) => {
           lift[i] = floor !== null && i > floor ? 1 : 0;
@@ -777,6 +784,8 @@ export function createHospitalScene(
       restarted = false;
       live = next;
       beds.setLive(next.beds, instant);
+      if (mode === 'triage') ringBeds();
+      lamp?.setLive(next);
       people.setLive(next);
       traffic.setLive(next);
       prepare();
@@ -799,7 +808,7 @@ export function createHospitalScene(
     },
     setData(next: SceneData) {
       data = next;
-      if (mode === 'equipment') beds.setFlagged(data.flagged);
+      if (mode === 'equipment') ringBeds();
       repaint();
       invalidate();
     },

@@ -30,7 +30,7 @@ import type {
 import { flatRoster, tinyModel } from './helpers';
 
 const ready = await pool.query('SELECT 1').then(() => true, () => false);
-if (!ready) console.warn('server.test: no PostgreSQL (npm run db:up), route tests skipped');
+if (!ready) console.warn('server.test: no PostgreSQL (npm run db:start), route tests skipped');
 afterAll(() => pool.end());
 
 const DAY = 1440;

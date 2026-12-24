@@ -3,11 +3,16 @@ import { useSyncExternalStore } from 'react';
 import type { Role } from '../shared/types';
 
 const KEY = 'hospital-role';
+export const ROLE_NAMES: Record<Role, string> = {
+  viewer: 'Viewer', triage_nurse: 'Triage nurse', bed_manager: 'Bed manager', clinical_lead: 'Clinical lead',
+};
+export const ROLES = Object.keys(ROLE_NAMES) as Role[];
 const listeners = new Set<() => void>();
 
 function stored(): Role {
   try {
-    return localStorage.getItem(KEY) === 'bed_manager' ? 'bed_manager' : 'viewer';
+    const kept = localStorage.getItem(KEY);
+    return ROLES.find((r) => r === kept) ?? 'viewer';
   } catch {
     return 'viewer';
   }

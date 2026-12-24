@@ -12,7 +12,7 @@ import { pool } from '../src/db/pool';
 import { SEED, TIMELINE_DAYS } from '../src/etl/generate';
 
 const seeded = await pool.query('SELECT revision FROM ops.engine_state').then((r) => r.rowCount === 1, () => false);
-if (!seeded) console.warn('persistence tests skipped: no seeded database with every migration (npm run db:up, db:migrate, db:seed)');
+if (!seeded) console.warn('persistence tests skipped: no seeded database with every migration (npm run hospital)');
 
 describe.skipIf(!seeded)('seeded database', () => {
   let c: PoolClient;

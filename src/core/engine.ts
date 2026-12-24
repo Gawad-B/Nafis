@@ -1,12 +1,17 @@
 // The hospital as a deterministic event simulation (design section 6). No I/O, no clock, no randomness:
 // the same cases, roster and decisions always give the same events.
 import type {
-  BedState, BlockReason, CareCase, DeptCode, EngineConfig, EngineEvent, EngineSnapshot, HospitalModel,
-  MoveOptions, NurseRoster, PendingRequest, Sex, Suggestion,
+  Acuity, AiAuthority, BedState, BlockReason, CareCase, DeptCode, EngineConfig, EngineEvent, EngineSnapshot, HospitalModel,
+  MoveOptions, NurseRoster, PendingRequest, Sex, Suggestion, TriageAnswer, TriageConfig,
 } from '../shared/types';
 import { plan, suggest } from './assign/index';
 import { bedCost, checkBed, indexModel, type AssignContext, type ModelIndex } from './assign/rules';
 import { nursesOn } from './roster';
+import {
+  aiReading, DUTY_NURSE, DUTY_NURSE_AFTER_MIN, dutyNurseAccepts, finished, needsAnswer, SENIOR_GAP, sealed, TRIAGE_MIN, validTriage,
+  WATCH, WATCH_ACTOR, watchEntry, watchProblem, type OpenTriage, type WatchEntry,
+} from './triage/desk';
+import type { Reading } from './triage/model';
 import { homeUnit } from './units';
 
 export class DecisionError extends Error {
@@ -18,8 +23,21 @@ export class DecisionError extends Error {
   }
 }
 
+/** A step at the triage desk that is not possible, in words for the person at the desk. */
+export class TriageError extends Error {}
+
+/** A patient whose level is not final. The reading is there only when the nurse may see it. */
+export interface TriageTurn extends OpenTriage {
+  arrivalMin: number;
+  /** The duty nurse takes over at this minute. */
+  dutyNurseMin: number;
+  reading: Reading | null;
+  /** A clear emergency, announced before the nurse has chosen; only at the highest authority. */
+  alarm: string[] | null;
+}
+
 // Events in the same minute run in this order: beds are freed before new patients compete for them.
-const ORDER = { stayEnd: 0, edLeave: 0, bedReady: 1, shift: 2, arrive: 3, room: 4, edEnd: 5 } as const;
+const ORDER = { stayEnd: 0, edLeave: 0, bedReady: 1, shift: 2, arrive: 3, triage: 4, room: 5, edEnd: 6 } as const;
 
 /** A future event. `id` is a case id, or a bed id for bedReady. */
 interface Timer { t: number; kind: keyof typeof ORDER; id: number }
@@ -68,6 +86,17 @@ interface Patient {
   /** Care phase of the latest bed request or stay. */
   phase: number;
   requestId: number | null;
+  /** The final triage level; null until a person has set it. Without a triage desk, the level of the source. */
+  level: Acuity | null;
+  /** The minute at which a doctor is due to be free for them. */
+  slotMin: number;
+  /** The doctor was free, but the patient had no level yet. */
+  held: boolean;
+  /** Triage found them more urgent than the source did, so they take the turn of somebody less urgent. */
+  ahead: boolean;
+  open: OpenTriage | null;
+  /** What the AI said when the nurse had chosen; kept until the triage is finished. */
+  reading: Reading | null;
 }
 
 interface SavedState {
@@ -77,6 +106,8 @@ interface SavedState {
   heap: Timer[];
   nextRequestId: number;
   nextArrival: number;
+  /** The latest AI readings, oldest first, for the watch. */
+  readings: WatchEntry[];
 }
 
 const POLICIES = ['fcfs', 'priority', 'optimiser'];
@@ -88,7 +119,8 @@ function validate(config: EngineConfig): EngineConfig {
   if (!Number.isInteger(config.cleaningMinutes) || config.cleaningMinutes < 0) {
     throw new Error('cleaningMinutes must be a whole number, 0 or more');
   }
-  return { policy: config.policy, mode: config.mode, cleaningMinutes: config.cleaningMinutes };
+  const { policy, mode, cleaningMinutes, triage } = config;
+  return { policy, mode, cleaningMinutes, ...(triage ? { triage: validTriage(triage) } : {}) };
 }
 
 export class HospitalEngine {
@@ -107,6 +139,7 @@ export class HospitalEngine {
   private heap: Timer[] = [];
   private nextRequestId = 1;
   private nextArrival = 0;
+  private readings: WatchEntry[] = [];
   /** Something changed that could allow a new assignment. */
   private dirty = false;
   private out: EngineEvent[] = [];
@@ -144,6 +177,7 @@ export class HospitalEngine {
     engine.heap = data.heap;
     engine.nextRequestId = data.nextRequestId;
     engine.nextArrival = data.nextArrival;
+    engine.readings = data.readings ?? [];
     return engine;
   }
 
@@ -155,6 +189,7 @@ export class HospitalEngine {
       heap: this.heap,
       nextRequestId: this.nextRequestId,
       nextArrival: this.nextArrival,
+      readings: this.readings,
     };
     return { version: 1, nowMin: this.now, config: { ...this.cfg }, data: structuredClone(data) };
   }
@@ -164,7 +199,7 @@ export class HospitalEngine {
   }
 
   get config(): EngineConfig {
-    return { ...this.cfg };
+    return structuredClone(this.cfg);
   }
 
   /** The timeline has run out: every case has arrived and every one of them has left. */
@@ -177,6 +212,78 @@ export class HospitalEngine {
     if (next.mode !== this.cfg.mode || next.policy !== this.cfg.policy) this.dirty = true;
     this.cfg = next;
     return this.run(this.now);
+  }
+
+  // ---------- the triage desk ----------
+
+  /** The level that counts now: the final one of the triage desk, or until then the one of the source. */
+  level(caseId: number): Acuity {
+    return this.patients.get(caseId)?.level ?? this.caseById(caseId).acuity;
+  }
+
+  /** Patients without a final level, longest waiting first. */
+  triageQueue(): TriageTurn[] {
+    const triage = this.cfg.triage;
+    if (!triage) return [];
+    return [...this.patients.values()].filter((p) => p.open !== null).map((p) => {
+      const c = this.caseById(p.caseId);
+      const early = triage.ai === 3 && p.open!.nurseLevel === null ? aiReading(c, triage.fault) : null;
+      return {
+        ...p.open!, arrivalMin: c.arrivalMin,
+        dutyNurseMin: triage.mode === 'auto' ? this.triageDue(c) : Math.max(p.slotMin, c.arrivalMin + DUTY_NURSE_AFTER_MIN),
+        reading: sealed(triage.ai) ? null : p.reading,
+        alarm: early?.redFlag ? early.reasons : null,
+      };
+    }).sort((a, b) => a.arrivalMin - b.arrivalMin || a.caseId - b.caseId);
+  }
+
+  /** Mode, acceptance and faults. The AI's authority has its own rules: see setAuthority. */
+  setTriage(patch: Partial<Omit<TriageConfig, 'ai'>>): EngineEvent[] {
+    const before = this.desk();
+    this.cfg = validate({ ...this.cfg, triage: { ...before, ...patch, ai: before.ai } });
+    if (before.mode === 'manual' && this.cfg.triage!.mode === 'auto') {
+      for (const p of this.patients.values()) if (p.open) push(this.heap, { t: this.now, kind: 'triage', id: p.caseId });
+    }
+    return this.run(this.now);
+  }
+
+  /** Anybody may take authority away from the AI. It is given back one step at a time. */
+  setAuthority(to: AiAuthority, by: string, reason: string): EngineEvent[] {
+    const { ai } = this.desk();
+    if (to === ai) throw new TriageError('The AI already has that authority.');
+    if (to > ai + 1) throw new TriageError('Authority is given back one step at a time.');
+    this.changeAuthority(to, by, reason);
+    return this.run(this.now);
+  }
+
+  /** The nurse chooses first. Without a warning to answer, that is also the final level. */
+  commitLevel(caseId: number, level: Acuity, by: string): EngineEvent[] {
+    const patient = this.present(caseId);
+    if (!patient.open) throw new TriageError('This patient already has a final level.');
+    if (patient.open.nurseLevel !== null) throw new TriageError('A level was already chosen. Answer the warning instead.');
+    patient.open = { ...patient.open, nurseLevel: level, nurseBy: by, nurseMin: this.now };
+    patient.reading = this.read(patient.caseId);
+    if (!needsAnswer(patient.reading, level, this.desk().ai)) this.finishTriage(patient, null, null, false, by);
+    return this.run(this.now);
+  }
+
+  answerWarning(caseId: number, o: { accept: boolean; by: string; reason: string | null; senior: boolean }): EngineEvent[] {
+    const patient = this.present(caseId);
+    const nurse = patient.open?.nurseLevel;
+    if (!patient.open || !nurse || patient.reading?.level == null) throw new TriageError('There is no warning to answer for this patient.');
+    if (!o.accept) {
+      if (!o.reason) throw new TriageError('Turning a warning down needs a reason.');
+      if (nurse - patient.reading.level >= SENIOR_GAP && !o.senior) {
+        throw new TriageError('The gap to the AI is two levels or more, so a senior nurse or doctor must agree.');
+      }
+    }
+    this.finishTriage(patient, o.accept ? 'accepted' : 'rejected', o.accept ? null : o.reason, !o.accept && o.senior, o.by);
+    return this.run(this.now);
+  }
+
+  /** Patients in the hospital whom triage made more urgent than the level of the source. */
+  raised(): number[] {
+    return [...this.patients.values()].filter((p) => p.level !== null && p.level < this.caseById(p.caseId).acuity).map((p) => p.caseId);
   }
 
   advanceTo(min: number): EngineEvent[] {
@@ -259,12 +366,13 @@ export class HospitalEngine {
     return [...this.beds.values()].map((b) => ({ ...b }));
   }
 
-  ed(): { waiting: number; inBays: number; hallway: number; boarding: number } {
+  ed(): { waiting: number; inBays: number; hallway: number; boarding: number; atTriage?: number } {
     const patients = [...this.patients.values()];
     return {
       waiting: patients.filter((p) => !p.roomed).length,
       inBays: patients.filter((p) => p.bayId !== null).length,
       hallway: patients.filter(inHallway).length,
+      ...(this.cfg.triage ? { atTriage: patients.filter((p) => p.open !== null).length } : {}),
       boarding: [...this.requests.values()].filter((r) => this.index.kind.get(r.fromDept) === 'emergency').length,
     };
   }
@@ -305,7 +413,7 @@ export class HospitalEngine {
     const c = this.caseById(patient.caseId);
     return {
       id: 0, caseId: c.id, requestedMin: this.now, unit: homeUnit(c.phases[patient.bedPhase].unit, c.isolation),
-      isolation: c.isolation, sex: c.sex, acuity: c.acuity,
+      isolation: c.isolation, sex: c.sex, acuity: this.level(c.id),
       fromBedId: patient.bedId, fromDept: this.index.beds.get(patient.bedId!)!.dept,
     };
   }
@@ -368,7 +476,8 @@ export class HospitalEngine {
       // A patient who already left (discharged while waiting) has no patient record.
       const patient = this.patients.get(id);
       if (!patient) return;
-      if (kind === 'room') this.room(patient);
+      if (kind === 'triage') this.triageTurn(patient);
+      else if (kind === 'room') this.slot(patient);
       else if (kind === 'edLeave') this.leaveEd(patient);
       else if (kind === 'edEnd') this.endEd(patient);
       else this.endStay(patient);
@@ -381,11 +490,117 @@ export class HospitalEngine {
   }
 
   private arrive(caseId: number): void {
-    this.patients.set(caseId, { caseId, roomed: false, bayId: null, bedId: null, bedPhase: 0, phase: 0, requestId: null });
+    const c = this.caseById(caseId);
+    const slotMin = Math.max(this.now, c.roomedMin);
+    const desk = this.cfg.triage !== undefined;
+    this.patients.set(caseId, {
+      caseId, roomed: false, bayId: null, bedId: null, bedPhase: 0, phase: 0, requestId: null,
+      level: desk ? null : c.acuity, slotMin, held: false, ahead: false, reading: null,
+      open: desk ? { caseId, nurseLevel: null, nurseBy: null, nurseMin: null } : null,
+    });
     this.out.push({ t: this.now, kind: 'ed_arrive', caseId });
-    push(this.heap, { t: Math.max(this.now, this.caseById(caseId).roomedMin), kind: 'room', id: caseId });
+    if (desk) push(this.heap, { t: this.triageDue(c), kind: 'triage', id: caseId });
+    push(this.heap, { t: slotMin, kind: 'room', id: caseId });
     this.nextArrival++;
     this.scheduleArrival();
+  }
+
+  private desk(): TriageConfig {
+    if (!this.cfg.triage) throw new TriageError('This hospital has no triage desk.');
+    return this.cfg.triage;
+  }
+
+  /** When the duty nurse sees a new patient: after a few minutes, before the doctor, and at once in an alarm. */
+  private triageDue(c: CareCase): number {
+    const { ai, fault } = this.desk();
+    if (ai === 3 && aiReading(c, fault)?.redFlag) return c.arrivalMin;
+    return Math.min(c.arrivalMin + TRIAGE_MIN, Math.max(c.arrivalMin, c.roomedMin));
+  }
+
+  private triageTurn(patient: Patient): void {
+    // With a person at the desk the patient waits for them.
+    if (patient.open && this.desk().mode === 'auto') this.dutyNurse(patient);
+  }
+
+  /** The AI reads one patient, and the watch counts it. */
+  private read(caseId: number): Reading | null {
+    const { ai, fault } = this.desk();
+    const reading = ai === 0 ? null : aiReading(this.caseById(caseId), fault);
+    if (reading === null) return null;
+    this.readings = [...this.readings, watchEntry(reading)].slice(-WATCH.window);
+    const problem = ai > 1 ? watchProblem(this.readings) : null;
+    if (problem !== null) this.changeAuthority(1, WATCH_ACTOR, problem);
+    return reading;
+  }
+
+  private changeAuthority(to: AiAuthority, by: string, reason: string): void {
+    const triage = this.desk();
+    this.out.push({ t: this.now, kind: 'ai', from: triage.ai, to, by, reason });
+    this.cfg = { ...this.cfg, triage: { ...triage, ai: to } };
+    // What happened before the change is not held against the AI after it.
+    this.readings = [];
+  }
+
+  /** The nurse on duty gives the level of the real nurse, and accepts a warning as often as the setting says. */
+  private dutyNurse(patient: Patient): void {
+    const own = patient.open!.nurseLevel;
+    const nurse = own ?? this.caseById(patient.caseId).acuity;
+    if (own === null) {
+      patient.open = { ...patient.open!, nurseLevel: nurse, nurseBy: DUTY_NURSE, nurseMin: this.now };
+      patient.reading = this.read(patient.caseId);
+    }
+    const { ai, accept } = this.desk();
+    if (!needsAnswer(patient.reading, nurse, ai)) return this.finishTriage(patient, null, null, false, DUTY_NURSE);
+    // Somebody chose a level and left the warning open.
+    if (own !== null) return this.finishTriage(patient, 'unanswered', null, false, DUTY_NURSE);
+    // An alarm is followed by protocol; any other warning is a judgement.
+    const yes = (ai === 3 && patient.reading!.redFlag) || dutyNurseAccepts(patient.caseId, accept);
+    this.finishTriage(patient, yes ? 'accepted' : 'rejected', yes ? null : 'Kept by the duty nurse (simulated answer)', false, DUTY_NURSE);
+  }
+
+  private finishTriage(patient: Patient, answer: TriageAnswer | null, reason: string | null, senior: boolean, by: string): void {
+    const { nurseLevel, nurseBy, nurseMin } = patient.open!;
+    const note = finished({
+      open: { caseId: patient.caseId, nurseLevel: nurseLevel!, nurseBy: nurseBy!, nurseMin: nurseMin! },
+      reading: patient.reading, ai: this.desk().ai, answer, reason, senior, by,
+    });
+    patient.level = note.finalLevel;
+    patient.ahead = note.finalLevel <= 2 && note.finalLevel < this.caseById(patient.caseId).acuity;
+    patient.open = null;
+    patient.reading = null;
+    this.out.push({ t: this.now, kind: 'triage', caseId: patient.caseId, note });
+    if (patient.held) this.moveSlot(patient, this.now);
+  }
+
+  private moveSlot(patient: Patient, t: number): void {
+    patient.slotMin = t;
+    push(this.heap, { t, kind: 'room', id: patient.caseId });
+  }
+
+  /**
+   * A doctor is free. The moments at which that happens are those of the source and do not change; only who gets them
+   * does. A patient whom triage moved ahead takes the turn of the next less urgent one, who gets theirs in exchange.
+   * So no doctor's time is invented, and what one patient gains another one waits.
+   */
+  private slot(patient: Patient): void {
+    if (patient.roomed || patient.slotMin !== this.now) return; // they took or gave away this turn
+    if (patient.open) {
+      const until = this.caseById(patient.caseId).arrivalMin + DUTY_NURSE_AFTER_MIN;
+      if (this.desk().mode === 'manual' && this.now < until) {
+        patient.held = true;
+        return this.moveSlot(patient, until);
+      }
+      this.dutyNurse(patient);
+    }
+    const first = [...this.patients.values()]
+      .filter((p) => p.ahead && !p.roomed && p.slotMin > this.now && p.level! < patient.level!)
+      .sort((a, b) => a.level! - b.level! || a.caseId - b.caseId)[0];
+    if (first) {
+      const later = first.slotMin;
+      first.slotMin = this.now;
+      this.moveSlot(patient, later);
+    }
+    this.room(first ?? patient);
   }
 
   private room(patient: Patient): void {
@@ -394,7 +609,8 @@ export class HospitalEngine {
     const bayId = this.bayIds.find((id) => this.beds.get(id)!.status === 'available') ?? null;
     if (bayId !== null) this.takeBay(patient, bayId);
     else this.out.push({ t: this.now, kind: 'ed_roomed', caseId: c.id, bedId: null });
-    const t = Math.max(this.now, c.edEndMin);
+    // The treatment takes as long as it did in the source, whenever it starts.
+    const t = Math.max(this.now, this.cfg.triage ? this.now + c.edEndMin - c.roomedMin : c.edEndMin);
     // Someone going home frees a bay, so that runs early in its minute; someone due at once runs after rooming.
     const kind = c.phases.length === 0 && t > this.now ? 'edLeave' : 'edEnd';
     push(this.heap, { t, kind, id: c.id });
@@ -414,7 +630,7 @@ export class HospitalEngine {
     const next = [...this.patients.values()].filter(inHallway).sort((a, b) => {
       const x = this.caseById(a.caseId);
       const y = this.caseById(b.caseId);
-      return x.acuity - y.acuity || x.roomedMin - y.roomedMin || x.id - y.id;
+      return a.level! - b.level! || x.roomedMin - y.roomedMin || x.id - y.id;
     })[0];
     if (next) this.takeBay(next, bayId);
   }
@@ -434,7 +650,7 @@ export class HospitalEngine {
     const c = this.caseById(patient.caseId);
     const request: PendingRequest = {
       id: this.nextRequestId++, caseId: c.id, requestedMin: this.now,
-      unit: homeUnit(c.phases[phase].unit, c.isolation), isolation: c.isolation, sex: c.sex, acuity: c.acuity,
+      unit: homeUnit(c.phases[phase].unit, c.isolation), isolation: c.isolation, sex: c.sex, acuity: this.level(c.id),
       fromBedId, fromDept,
     };
     patient.phase = phase;

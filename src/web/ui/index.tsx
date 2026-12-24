@@ -318,7 +318,8 @@ export function Table<T>({ columns, rows, keyOf, onRow, empty, body, selected, r
   );
 }
 
-export function AcuityBadge({ acuity }: { acuity: Acuity }) {
+export function AcuityBadge({ acuity }: { acuity: Acuity | null }) {
+  if (acuity === null) return <span className="muted">Not triaged yet</span>;
   return (
     <span className={`badge acuity acuity-${acuity}`}>
       <b>{acuity}</b> {ACUITY_NAMES[acuity]}

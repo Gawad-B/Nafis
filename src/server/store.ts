@@ -1,5 +1,6 @@
 // The real persistence of the live hospital: PostgreSQL.
 import type { PoolClient } from 'pg';
+import { WATCH_ACTOR } from '../core/triage/desk';
 import { isoToMin, minToIso } from '../core/time';
 import { applyEvents, claimRevision, loadSnapshot, saveSnapshot } from '../db/apply-events';
 import { loadCases, loadHospital, loadRoster } from '../db/load';
@@ -17,7 +18,11 @@ async function loadRecent(c: PoolClient, nowMin: number): Promise<Recent> {
   const discharges = await c.query<{ at: string }>(
     'SELECT discharged_at AS at FROM ops.admission WHERE discharged_at > $1', since,
   );
+  const { rows: [ai] } = await c.query<{ actor: string; detail: string }>(
+    `SELECT actor, detail FROM ops.audit_log WHERE action = 'ai_authority' ORDER BY id DESC LIMIT 1`,
+  );
   return {
+    silenced: ai?.actor === WATCH_ACTOR ? ai.detail.split('Reason: ')[1] : null,
     waits: waits.rows.map((r) => ({ t: isoToMin(r.at), waitMin: r.wait_min })),
     admissions: admissions.rows.map((r) => isoToMin(r.at)),
     discharges: discharges.rows.map((r) => isoToMin(r.at)),

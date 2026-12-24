@@ -53,7 +53,8 @@ export function useCountdown(restartsAt: number | null | undefined): number | nu
 /** `now`: beside the countdown. It would start again in a moment anyway, so there is nothing to ask. */
 export function StartAgain({ hint, now = false }: { hint: string; now?: boolean }) {
   const { live, change } = useLive();
-  const viewer = useRole().role === 'viewer';
+  // The server lets nobody else do it.
+  const viewer = useRole().role !== 'bed_manager';
   const busy = useSyncExternalStore(watch, () => running);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);

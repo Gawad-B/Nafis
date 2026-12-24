@@ -1,6 +1,6 @@
 # Database
 
-PostgreSQL 17. The schema is in `db/migrations` and is applied with `npm run db:migrate`.
+PostgreSQL 17. The schema is in `db/migrations`. `npm run hospital` applies it; so does `npm run db:migrate` alone.
 
 | Schema | Holds |
 |---|---|
@@ -98,7 +98,8 @@ erDiagram
 - A patient has at most one pending bed request.
 - A bed is `occupied` exactly when it has a patient. A cleaning end time exists only while the bed is being cleaned.
 - A stay cannot end before it starts.
-- An override and a transfer must have a written reason.
+- An override and a transfer must have a written reason. So does turning down a warning of the AI at triage.
+- The AI at triage can only raise a level, the level changes only when a person accepts, and the final level carries a person's name.
 - A stay answers a bed request and has a waiting time, unless it is a transfer: then it has neither.
 - Every save of the engine state gets a new `revision`, whichever program saves it.
 - Risk scores are 1 to 5. There is at most one saved engine state.
@@ -187,6 +188,7 @@ Real: taken from CDC or MIMIC. Derived: computed from real values by a stated ru
 | Table | Purpose | Rows |
 |---|---|---|
 | `raw.nhamcs_ed` | Emergency visits from the CDC file | Real |
+| `raw.nhamcs_triage` | More of the CDC file for triage: pain, long-term conditions, reasons for the visit, outcome, and the group of the hospital for testing. The hospital number itself is not kept | Real |
 | `raw.mimic_icu_stay` | Intensive care share of hospital stays; above 1 when the recorded ICU out-time is after discharge | Real |
 | `ops.data_source` | Describes each data set | Generated |
 | `ops.slot` | Wing positions in the building | Generated |
@@ -205,7 +207,11 @@ Real: taken from CDC or MIMIC. Derived: computed from real values by a stated ru
 | `ops.department_risk` | Risk scores for zoning | Generated |
 | `ops.department_flow` | Trips between departments | Generated |
 | `ops.kpi_target` | Targets for gap analysis | Generated |
-| `ops.audit_log` | Record of actions | Generated |
+| `ops.triage` | One row per finished triage: the nurse's level, what the AI said and why, the answer, the level in force | Generated |
+| `ops.triage_study` | Results of the study of triage in the whole hospital | Derived |
+| `ops.practice_answer` | Anonymous answers from the Practice page | Generated |
+| `ops.practice_approval` | Who approved collecting answers for a study | Generated |
+| `ops.audit_log` | Record of actions. Each row is sealed with the one before it | Generated |
 | `ops.engine_state` | Saved simulation state and its revision | Generated |
 | `ops.experiment` | Experiment settings and results | Derived |
 | `dw.dim_date` | Virtual days | Derived |

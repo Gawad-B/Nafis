@@ -188,6 +188,40 @@ describe('the live data', () => {
     expect(waiting(w)).toBe(2);
   });
 
+  it('seats one of those who wait at the triage desk while a patient is there, and sends them back after it', { timeout: 60_000 }, () => {
+    const w = world(0);
+    const state = (atTriage: number, count = 5) => ({ ...live({ waiting: count }), ed: { waiting: count, atTriage } }) as LiveState;
+    const atDesk = () => w.people.filter((p) => p.waiter && !p.hidden && p.seated === 1 && p.stop?.place.roomType === 'triage').length;
+    const none = state(0);
+    applyLive(w, none, null);
+    expect(atDesk()).toBe(0);
+    const one = state(2);
+    applyLive(w, one, none);
+    run(w, 120);
+    expect(atDesk()).toBe(1);
+    expect(waiting(w)).toBe(5);
+    const nurse = () => w.people.filter((p) => p.role === 'nurse' && !p.path.length && p.stop?.kept && p.stop.place.roomType === 'triage').length;
+    expect(nurse()).toBe(1);
+    // The clock waits, and so do they.
+    run(w, 120);
+    expect([atDesk(), nurse()]).toEqual([1, 1]);
+    applyLive(w, none, one);
+    run(w, 120);
+    expect([atDesk(), nurse()]).toEqual([0, 0]);
+    expect(w.people.filter((p) => p.waiter && p.seated === 1 && p.stop?.place.roomType === 'waiting')).toHaveLength(5);
+    // Called to the desk, and back again before they got there.
+    applyLive(w, one, none);
+    run(w, 2);
+    applyLive(w, none, one);
+    run(w, 150);
+    expect(atDesk()).toBe(0);
+    expect(waiting(w)).toBe(5);
+    // A floor that is opened later shows it at once.
+    const other = world(0);
+    applyLive(other, one, null);
+    expect(other.people.filter((p) => p.waiter && p.seated === 1 && p.stop?.place.roomType === 'triage')).toHaveLength(1);
+  });
+
   it('has somebody bring a new patient and somebody leaving walk out, at most six at once', () => {
     const w = world(2);
     const ids = model.beds.filter((b) => b.dept === 'MED').map((b) => b.id);

@@ -1,7 +1,9 @@
 // The running hospital: one engine, one virtual clock and every write to it.
 // The rule of this file: what users are shown is always what the database holds.
 import { randomUUID } from 'node:crypto';
-import { HospitalEngine } from '../core/engine';
+import { HospitalEngine, TriageError } from '../core/engine';
+import { reasonLabel } from '../core/triage/facts';
+import { WATCH_ACTOR } from '../core/triage/desk';
 import { VENTILATOR_COUNT } from '../core/resources';
 import { minToIso } from '../core/time';
 import { TARGET_WAIT_MIN } from '../core/units';
@@ -9,8 +11,9 @@ import { RevisionError } from '../db/apply-events';
 import { BusyError, isBusy } from '../db/start';
 import { LIVE_START_MIN } from '../etl/generate';
 import type {
-  BedLive, CareCase, ClockBody, DecisionBody, DeptLive, EngineEvent, EngineSnapshot, HospitalModel,
-  LiveState, MoveOptions, NurseRoster, PendingRequest, Suggestion, TransferBody,
+  AiSettingsBody, AnswerBody, AuthorityBody, BedLive, CareCase, DeskBody, ClockBody, DecisionBody, DeptLive, EngineEvent, EngineSnapshot, HospitalModel,
+  LiveState, LevelBody, MoveOptions, NurseRoster, PendingRequest, Role, Suggestion, TransferBody, TriagePatient, TriageStep,
+  TriageTruth,
 } from '../shared/types';
 import { HttpError, writtenReason } from './http';
 
@@ -19,6 +22,8 @@ export interface Recent {
   waits: { t: number; waitMin: number }[];
   admissions: number[];
   discharges: number[];
+  /** Why the watch silenced the AI; null once a person has changed its authority again. */
+  silenced?: string | null;
 }
 /** The whole hospital as the database holds it: a reseed may change the patients and the roster too. */
 export interface Saved {
@@ -27,7 +32,7 @@ export interface Saved {
   /** Changes with every save, so a save by another program is noticed. */
   revision: string;
 }
-export interface AuditEntry { at: string; actor: 'bed_manager' | 'system'; action: string; detail: string }
+export interface AuditEntry { at: string; actor: Exclude<Role, 'viewer'> | 'system'; action: string; detail: string }
 
 /** Persistence, passed in so that tests can use a fake one. */
 export interface LiveStore {
@@ -65,6 +70,8 @@ export class LiveHospital {
   private stale = false;
   private running = true;
   private speed = 10;
+  /** A choice of the person at the triage desk; it is not saved. */
+  private hold = true;
   private live!: LiveState;
   private queue: Promise<unknown> = Promise.resolve();
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -140,20 +147,130 @@ export class LiveHospital {
       if (due) await this.startAgain(true);
       else await this.enqueue(async () => {
         // A pause may have been queued in front of this tick.
-        if (this.running) await this.commit(() => this.engine.advanceTo(Math.min(this.engine.nowMin + this.speed, this.endMin)));
+        if (this.running && !this.holding) await this.commit(() => this.advance());
       });
     } finally {
       this.ticking = false;
     }
   }
 
-  clock(body: ClockBody, run?: string): Promise<LiveState> {
+  // ---------- triage ----------
+
+  /** Patients who have no final level yet, without anything that the nurse may not see. The database adds the codes. */
+  triageQueue(): Promise<Omit<TriagePatient, 'code'>[]> {
+    return this.enqueue(async () => {
+      const manual = this.engine.config.triage?.mode === 'manual';
+      const now = this.engine.nowMin;
+      return this.engine.triageQueue().flatMap((turn) => {
+        const c = this.engine.caseById(turn.caseId);
+        if (!c.triage) return [];
+        const { facts } = c.triage;
+        return [{
+          caseId: c.id, age: c.age, sex: c.sex, ambulance: facts.ambulance,
+          arrivedAt: minToIso(turn.arrivalMin), waitedMin: now - turn.arrivalMin,
+          dutyNurseInMin: manual ? Math.max(0, turn.dutyNurseMin - now) : null,
+          complaints: facts.reasons.map(reasonLabel), conditions: facts.conditions,
+          vitals: {
+            resp: facts.resp, spo2: facts.spo2, sbp: facts.sbp, pulse: facts.pulse, temp: facts.temp, pain: facts.pain,
+          },
+          nurseLevel: turn.nurseLevel, warning: turn.reading?.level != null ? turn.reading : null, alarm: turn.alarm,
+        }];
+      });
+    });
+  }
+
+  commitLevel(caseId: number, { level }: LevelBody, run?: string): Promise<TriageStep> {
+    return this.triageStep(caseId, () => this.engine.commitLevel(caseId, level, 'triage_nurse'), run);
+  }
+
+  answerWarning(caseId: number, body: AnswerBody, run?: string): Promise<TriageStep> {
+    return this.triageStep(caseId, () => this.engine.answerWarning(caseId, {
+      accept: body.accept, by: 'triage_nurse', reason: body.accept ? null : writtenReason(body.reason), senior: body.senior ?? false,
+    }), run);
+  }
+
+  /** Who sits at the desk: a person or the duty nurse. `hold`: does the clock wait for that person? */
+  setDesk({ mode, hold = this.hold }: DeskBody, actor: AuditEntry['actor'], run?: string): Promise<LiveState> {
+    return this.change(async () => {
+      const before = this.engine.config.triage?.mode;
+      this.hold = hold;
+      if (before === mode) {
+        this.publish();
+        return this.live;
+      }
+      await this.commit(() => this.engine.setTriage({ mode }), [this.entry(actor, 'set_triage', `triage desk: ${before} -> ${mode}`)]);
+      return this.live;
+    }, run);
+  }
+
+  setAiSettings(body: AiSettingsBody, run?: string): Promise<LiveState> {
+    return this.change(async () => {
+      const before = this.engine.config.triage;
+      const keys = (['accept', 'fault'] as const).filter((k) => body[k] !== undefined && body[k] !== before?.[k]);
+      if (keys.length === 0) return this.live;
+      const audit = keys.map((k) => this.entry('clinical_lead', `set_${k}`, `${k}: ${before?.[k] ?? 'none'} -> ${body[k] ?? 'none'}`));
+      await this.commit(() => this.engine.setTriage(Object.fromEntries(keys.map((k) => [k, body[k]]))), audit);
+      return this.live;
+    }, run);
+  }
+
+  setAuthority(body: AuthorityBody, run?: string): Promise<LiveState> {
+    return this.change(async () => {
+      const reason = writtenReason(body.reason);
+      await this.commit(() => this.engine.setAuthority(body.to, 'clinical_lead', reason));
+      return this.live;
+    }, run);
+  }
+
+  /** What is known of a real patient after the decision. */
+  truth(caseId: number): TriageTruth | null {
+    const c = this.engine.caseById(caseId);
+    if (!c.triage) return null;
+    return { nurseLevel: c.triage.nurseKnown ? c.acuity : null, outcome: c.triage.outcome, critical: c.triage.critical };
+  }
+
+  private entry(actor: AuditEntry['actor'], action: string, detail: string): AuditEntry {
+    return { at: minToIso(this.engine.nowMin), actor, action, detail };
+  }
+
+  private triageStep(caseId: number, act: () => EngineEvent[], run?: string): Promise<TriageStep> {
+    return this.change(async () => {
+      if (!this.engine.isHere(caseId)) throw new HttpError(404, 'That patient is not in the hospital.');
+      let events: EngineEvent[] = [];
+      await this.commit(() => (events = act()));
+      for (const e of events) {
+        if (e.kind !== 'triage' || e.caseId !== caseId) continue;
+        // A silent AI stays silent, also about patients who are done.
+        const note = e.note.ai?.shown ? e.note : { ...e.note, ai: null };
+        return { done: true, note, truth: this.truth(caseId) };
+      }
+      return { done: false, warning: this.engine.triageQueue().find((t) => t.caseId === caseId)!.reading! };
+    }, run);
+  }
+
+  // ---------- clock and beds ----------
+
+  /** Somebody sits at the triage desk and a patient waits for them: the clock stands still until they have decided. */
+  private get holding(): boolean {
+    return this.hold && this.engine.config.triage?.mode === 'manual' && (this.engine.ed().atTriage ?? 0) > 0;
+  }
+
+  private advance(): EngineEvent[] {
+    const until = Math.min(this.engine.nowMin + this.speed, this.endMin);
+    if (this.engine.config.triage?.mode !== 'manual' || !this.hold) return this.engine.advanceTo(until);
+    const events: EngineEvent[] = [];
+    // Minute by minute, so that it stops in the minute in which a patient comes to the desk.
+    while (this.engine.nowMin < until && !this.holding) events.push(...this.engine.advanceTo(this.engine.nowMin + 1));
+    return events;
+  }
+
+  clock(body: ClockBody, run?: string, actor: AuditEntry['actor'] = 'bed_manager'): Promise<LiveState> {
     return this.change(async () => {
       const config = this.engine.config;
       const changes = (['mode', 'policy'] as const).filter((k) => body[k] !== undefined && body[k] !== config[k]);
       if (changes.length > 0) {
         const at = minToIso(this.engine.nowMin);
-        const audit = changes.map((k) => ({ at, actor: 'bed_manager' as const, action: `set_${k}`, detail: `${k}: ${config[k]} -> ${body[k]}` }));
+        const audit = changes.map((k) => ({ at, actor, action: `set_${k}`, detail: `${k}: ${config[k]} -> ${body[k]}` }));
         const patch = Object.fromEntries(changes.map((k) => [k, body[k]]));
         await this.commit(() => this.engine.setConfig(patch), audit);
       }
@@ -348,6 +465,9 @@ export class LiveHospital {
       this.recent = remember(this.recent, events, snapshot.nowMin, this.model);
       this.saved = { ...this.saved, snapshot, recent: this.recent, revision };
     } catch (e) {
+      // Refused before anything changed.
+      if (e instanceof TriageError) throw new HttpError(409, e.message);
+      if (e instanceof HttpError) throw e;
       console.error('could not save the hospital:', e);
       // The engine and the database differ now: take what the database holds and wait for a person to press play.
       this.running = false;
@@ -404,7 +524,7 @@ export class LiveHospital {
     const beds: BedLive[] = engine.bedStates().map((b) => {
       const c = b.caseId === null ? null : engine.caseById(b.caseId);
       return {
-        ...b, acuity: c?.acuity ?? null, isolation: c?.isolation ?? null, sex: c?.sex ?? null,
+        ...b, acuity: c === null ? null : engine.level(c.id), isolation: c?.isolation ?? null, sex: c?.sex ?? null,
         boarding: b.caseId !== null && waitingCases.has(b.caseId),
       };
     });
@@ -436,6 +556,9 @@ export class LiveHospital {
       nowIso: minToIso(now), nowMin: now, running: this.running, speed: this.speed,
       mode: config.mode, policy: config.policy, ended: this.ended, restartsAt: this.restartsAt, run: this.run,
       beds, departments, ed: engine.ed(),
+      ...(config.triage ? {
+        triage: { ...config.triage, hold: this.hold, holding: this.holding, raised: engine.raised(), silencedByWatch: this.recent.silenced ?? null },
+      } : {}),
       kpis: {
         occupancy: inpatientBeds > 0 ? inpatientOccupied / inpatientBeds : 0,
         pending: pending.length,
@@ -460,13 +583,15 @@ function remember(recent: Recent, events: EngineEvent[], now: number, model: Hos
   const waits = [...recent.waits];
   const admissions = [...recent.admissions];
   const discharges = [...recent.discharges];
+  let { silenced } = recent;
   for (const e of events) {
-    if (e.kind === 'assign') {
+    if (e.kind === 'ai') silenced = e.by === WATCH_ACTOR ? e.reason : null;
+    else if (e.kind === 'assign') {
       waits.push({ t: e.t, waitMin: e.waitMin });
       // Coming from a ward bed is the next care phase, not a second admission.
       if (e.fromBedId === null || !wardBeds.has(e.fromBedId)) admissions.push(e.t);
     } else if (e.kind === 'discharge') discharges.push(e.t);
   }
   const fresh = (t: number): boolean => t > now - DAY;
-  return { waits: waits.filter((w) => fresh(w.t)), admissions: admissions.filter(fresh), discharges: discharges.filter(fresh) };
+  return { waits: waits.filter((w) => fresh(w.t)), admissions: admissions.filter(fresh), discharges: discharges.filter(fresh), ...(silenced === undefined ? {} : { silenced }) };
 }

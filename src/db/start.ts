@@ -3,6 +3,7 @@
 import type { PoolClient } from 'pg';
 import { HospitalEngine } from '../core/engine';
 import { minToIso } from '../core/time';
+import { DEFAULT_TRIAGE } from '../core/triage/desk';
 import { LIVE_START_MIN } from '../etl/generate';
 import type { CareCase, EngineSnapshot, HospitalModel, NurseRoster } from '../shared/types';
 import { applyEvents, saveSnapshot } from './apply-events';
@@ -69,13 +70,13 @@ export async function emptyTables(c: PoolClient, tables: string, { giveUpMs, onS
 
 /** Takes away everything the flow of patients has written. Building, patients, staff and experiments stay. */
 export async function emptyFlow(c: PoolClient, limits: LockLimits): Promise<void> {
-  await emptyTables(c, 'ops.bed_request, ops.bed_assignment, ops.admission, ops.audit_log, dw.fact_bed_assignment', limits);
+  await emptyTables(c, 'ops.bed_request, ops.bed_assignment, ops.admission, ops.triage, ops.audit_log, dw.fact_bed_assignment', limits);
   await c.query(
     `UPDATE ops.bed SET status = DEFAULT, visit_id = DEFAULT, since = DEFAULT, cleaning_until = DEFAULT`,
   );
   await c.query(
-    `UPDATE ops.ed_visit SET roomed_at = NULL, left_ed_at = NULL, bay_bed_id = NULL
-     WHERE roomed_at IS NOT NULL OR left_ed_at IS NOT NULL OR bay_bed_id IS NOT NULL`,
+    `UPDATE ops.ed_visit SET roomed_at = NULL, left_ed_at = NULL, bay_bed_id = NULL, acuity = nurse_acuity
+     WHERE roomed_at IS NOT NULL OR left_ed_at IS NOT NULL OR bay_bed_id IS NOT NULL OR acuity <> nurse_acuity`,
   );
 }
 
@@ -83,7 +84,9 @@ export async function emptyFlow(c: PoolClient, limits: LockLimits): Promise<void
 export async function runStart(
   c: PoolClient, model: HospitalModel, cases: CareCase[], roster: NurseRoster,
 ): Promise<{ snapshot: EngineSnapshot; revision: string }> {
-  const engine = new HospitalEngine(model, cases, roster, { policy: 'priority', mode: 'auto', cleaningMinutes: 60 });
+  const engine = new HospitalEngine(model, cases, roster, {
+    policy: 'priority', mode: 'auto', cleaningMinutes: 60, triage: DEFAULT_TRIAGE,
+  });
   // All days in one write: each row is written once, in its final state, which is more than twice as fast as day by day.
   await applyEvents(c, engine.advanceTo(LIVE_START_MIN));
   const snapshot = engine.snapshot();

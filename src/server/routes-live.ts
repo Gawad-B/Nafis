@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
 import { HOSPITAL_NAME } from '../core/building';
 import { zoneReport } from '../core/zones';
-import type { ClockBody, DecisionBody, HospitalResponse, MoveOptions, RequestView, TransferBody } from '../shared/types';
+import type { ClockBody, DecisionBody, HospitalResponse, MoveOptions, RequestView, Role, TransferBody } from '../shared/types';
 import { HttpError, idParams, integer, object, SECURITY_HEADERS } from './http';
 import type { LiveHospital } from './live-hospital';
 import { loadScores } from './planning';
@@ -28,8 +28,19 @@ export async function bedManager(request: { headers: Record<string, unknown> }):
   if (request.headers['x-role'] !== 'bed_manager') throw new HttpError(403, 'Only the bed manager can do this.');
 }
 
+const ROLE_NAMES: Record<Role, string> = {
+  viewer: 'viewer', triage_nurse: 'triage nurse', bed_manager: 'bed manager', clinical_lead: 'clinical lead',
+};
+/** Lets only these demo roles pass. */
+export const only = (...roles: Role[]) => async (request: { headers: Record<string, unknown> }): Promise<void> => {
+  if (!roles.some((r) => r === request.headers['x-role'])) {
+    throw new HttpError(403, `Only the ${roles.map((r) => ROLE_NAMES[r]).join(' or the ')} can do this.`);
+  }
+};
+export const roleOf = ({ headers }: Pick<FastifyRequest, 'headers'>) => headers['x-role'] as Exclude<Role, 'viewer'>;
+
 /** The run of the hospital that the sender had on screen. Without it the present one is meant. */
-const runOf = ({ headers }: Pick<FastifyRequest, 'headers'>): string | undefined => headers['x-run']?.toString();
+export const runOf = ({ headers }: Pick<FastifyRequest, 'headers'>): string | undefined => headers['x-run']?.toString();
 
 export function liveRoutes(app: FastifyInstance, hospital: LiveHospital, db: Pick<Pool, 'query'>): void {
   app.get('/api/hospital', async (): Promise<HospitalResponse> => {
@@ -43,8 +54,14 @@ export function liveRoutes(app: FastifyInstance, hospital: LiveHospital, db: Pic
 
   app.get('/api/live', async () => hospital.state());
 
-  app.post<{ Body: ClockBody }>('/api/clock', { onRequest: bedManager, schema: { body: clockBody } },
-    (request) => hospital.clock(request.body, runOf(request)));
+  // Everybody at work may stop the clock to think; how beds are given out is the bed manager's.
+  app.post<{ Body: ClockBody }>(
+    '/api/clock', { onRequest: only('triage_nurse', 'bed_manager', 'clinical_lead'), schema: { body: clockBody } },
+    async (request) => {
+      if (request.body.mode !== undefined || request.body.policy !== undefined) await bedManager(request);
+      return hospital.clock(request.body, runOf(request), roleOf(request));
+    },
+  );
 
   // Takes no body; the empty object that a JSON client may send is fine too.
   app.post<{ Body: unknown }>('/api/reset', { onRequest: bedManager }, async (request) => {

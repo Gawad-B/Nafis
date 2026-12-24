@@ -2,14 +2,14 @@
 import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import type {
-  BedDetail, BedLive, DeptCode, EquipmentRow, HospitalModel, HospitalResponse, LiveState, Room, TransitionZone,
+  BedDetail, BedLive, DeptCode, EquipmentRow, HospitalModel, HospitalResponse, LiveState, PatientDetail, Room, TransitionZone,
 } from '../../shared/types';
 import { ACUITY_NAMES, BED_STATUS, DEPT_NAMES, fmtDateTime, fmtNum } from '../format';
 import { Link } from '../router';
 import { useApi } from '../useApi';
 import { Button } from '../ui';
 import { Icon } from '../ui/icons';
-import { BED_COLOURS, ROOM_NAMES, bedLook } from './colours';
+import { BED_COLOURS, ROOM_NAMES, aiLamp, bedLook } from './colours';
 import { sinceIso } from './facts';
 import { usePanelFocus } from './MovePanel';
 import { TRANSITION_RULE, ZONE_NAMES, ZONE_RULES, roomsNow, zoneWords } from './zoneFacts';
@@ -152,6 +152,47 @@ function EquipmentList({ rows, empty }: { rows: EquipmentRow[]; empty: string })
   );
 }
 
+/** Who decides at the triage desk, how much the AI may do there, and what came of it. */
+function TriageDeskView({ live }: { live: LiveState }) {
+  const triage = live.triage!;
+  const lamp = aiLamp(triage);
+  return (
+    <>
+      <h3>The triage desk</h3>
+      <Facts rows={[
+        ['Who decides', triage.mode === 'manual' ? 'A person at the triage page' : 'The duty nurse (simulated)'],
+        ['At the desk now', `${live.ed.atTriage ?? 0}`],
+        ['The AI, as the lamp shows', <span className="hv-status hv-wrap"><i className="hv-lamp" style={{ background: lamp.colour }} aria-hidden="true" />{lamp.words}</span>],
+        ['Raised at triage, still here', `${triage.raised.length}`],
+      ]} />
+      {triage.silencedByWatch && <p className="hv-muted">{triage.silencedByWatch}.</p>}
+      <p className="hv-actions">
+        <Link to="/triage">Open the triage desk</Link>
+        <Link to="/ai">What the AI may do</Link>
+      </p>
+    </>
+  );
+}
+
+/** The patient's triage in three lines; the record has all of it. */
+function TriageLines({ caseId }: { caseId: number }) {
+  const { data } = useApi<PatientDetail>(`/api/patients/${caseId}`);
+  const t = data?.id === caseId ? data.triage : null;
+  if (!t) return null;
+  const { ai, answer } = t;
+  return (
+    <>
+      <h3>How triage went</h3>
+      <Facts rows={[
+        ['The nurse', `Level ${t.nurseLevel}`],
+        ['The AI', ai === null ? 'Off' : !ai.shown ? 'Silent' : answer !== null && ai.level !== null ? `Argued for level ${ai.level}` : 'No warning'],
+        ...(answer === null ? [] : [['The answer', answer === 'accepted' ? 'Accepted' : answer === 'rejected' ? 'Turned down' : 'Nobody answered in time'] as [string, ReactNode]]),
+        ['In force', t.finalLevel < t.nurseLevel ? <strong>Level {t.finalLevel}, more urgent than before</strong> : `Level ${t.finalLevel}`],
+      ]} />
+    </>
+  );
+}
+
 function RoomEquipment({ room }: { room: Room }) {
   const { data, error } = useApi<EquipmentRow[]>(`/api/equipment?dept=${room.dept}`, 10000);
   return (
@@ -175,6 +216,7 @@ function RoomView({ room, hospital, live, onSelect, move }: { room: Room } & Pic
         )],
         ...roomZoneFacts(room, hospital, live),
       ]} />
+      {room.type === 'triage' && live?.triage && <TriageDeskView live={live} />}
       <TransitionList list={hospital.transitions.filter((t) => t.roomId === room.id)} onSelect={onSelect} />
       {beds.length === 1 ? (
         <>
@@ -233,7 +275,7 @@ function BedView({ bedId, live, move }: { bedId: number; live: LiveState | null;
           <h3>Patient {patient.code}</h3>
           <Facts rows={[
             ['Age and sex', `${patient.age}, ${patient.sex === 'F' ? 'female' : 'male'}`],
-            ['Triage', `${patient.acuity}, ${ACUITY_NAMES[patient.acuity]}${patient.acuityImputed ? ' (imputed)' : ''}`],
+            ['Triage', patient.acuity === null ? 'Not triaged yet' : `${patient.acuity}, ${ACUITY_NAMES[patient.acuity]}${patient.acuityImputed ? ' (imputed)' : ''}`],
             ['Diagnosis code', patient.diagnosis ?? 'Not recorded'],
             ['Isolation', ISOLATION[patient.isolation]],
           ]} />
@@ -243,6 +285,7 @@ function BedView({ bedId, live, move }: { bedId: number; live: LiveState | null;
           </p>
         </>
       )}
+      {patient && live?.triage && <TriageLines key={patient.id} caseId={patient.id} />}
       {detail && (
         <>
           <h3>Equipment</h3>
@@ -282,6 +325,7 @@ function DeptView({ dept, hospital, live, onSelect }: { dept: DeptCode } & Pick<
         ] as [string, ReactNode][] : []),
         ...(dept === 'ER' && live ? [
           ['In the waiting room', `${live.ed.waiting}`],
+          ...(live.triage ? [['At the triage desk', `${live.ed.atTriage ?? 0}`] as [string, ReactNode]] : []),
           ['In the hallway', `${live.ed.hallway}`],
           ['Waiting for a ward bed', `${live.ed.boarding}`],
         ] as [string, ReactNode][] : []),

@@ -4,20 +4,28 @@ import { fileURLToPath } from 'node:url';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyError, type FastifyInstance, type FastifyRequest } from 'fastify';
 import type { Pool } from 'pg';
+import type { StudyInput } from '../core/triage/study';
+import { loadStudyInput } from '../db/load';
+import { tx } from '../db/pool';
 import type { ApiError } from '../shared/types';
 import { analyticsRoutes, type Refresh } from './analytics';
 import { experimentRoutes, type Experiments } from './experiments';
 import { HttpError, object, SECURITY_HEADERS } from './http';
 import type { LiveHospital } from './live-hospital';
 import { planningRoutes } from './planning';
+import { practiceRoutes } from './practice';
 import { recordRoutes } from './records';
 import { liveRoutes } from './routes-live';
+import { triageRoutes } from './triage';
+import { studyRoutes } from './triage-study';
 
 export interface AppDeps {
   db: Pick<Pool, 'query'>;
   hospital: LiveHospital;
   refresh: Refresh;
   experiments: Experiments;
+  /** What a triage study starts from; the database unless a test says otherwise. */
+  studyInput?: () => Promise<StudyInput>;
   /** The built web app; left out of the server when the folder does not exist. */
   webDir?: string;
 }
@@ -97,6 +105,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   recordRoutes(app, deps.hospital, deps.db);
   analyticsRoutes(app, deps.hospital, deps.db, deps.refresh);
   planningRoutes(app, deps.hospital, deps.db);
+  triageRoutes(app, deps.hospital, deps.db);
+  practiceRoutes(app, deps.db);
+  studyRoutes(app, deps.db, deps.studyInput ?? (() => tx(loadStudyInput)));
   experimentRoutes(app, deps.experiments, deps.db);
 
   const webDir = deps.webDir ?? WEB_DIR;

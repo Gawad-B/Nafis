@@ -1,0 +1,84 @@
+/* The triage desk: Triage and Practice. */
+.at-door { display: grid; gap: 8px; }
+.complaint { font-size: 22px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
+.who { max-width: 70ch; }
+
+.vitals { display: grid; gap: 0; margin: 4px 0 0; }
+.vital { display: grid; grid-template-columns: minmax(130px, 1.1fr) minmax(130px, 1fr) minmax(90px, 1.4fr); align-items: center; gap: 4px 14px; padding: 4px 0; border-top: 1px solid var(--line); }
+.vital dt { color: var(--ink-2); }
+.vital dd { margin: 0; }
+.vital strong { font-size: 17px; }
+.vital-word { margin-left: 8px; padding: 0 7px; border-radius: 999px; background: var(--pill-serious); color: var(--pill-serious-ink); font-size: 12.5px; font-weight: 650; }
+.vital-band { position: relative; height: 8px; border-radius: 4px; background: var(--grid); }
+.vital-band i { position: absolute; top: 0; bottom: 0; }
+.vital-band .usual { border-radius: 4px; background: #b9d9d8; }
+.vital-band .now { top: -3px; bottom: -3px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 2px var(--surface); }
+.vital.out .now { background: var(--pill-serious-ink); }
+
+/* One scale for every opinion. The top edge carries the urgency, the number and the words say it too. */
+.scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.step { display: grid; grid-template-rows: 1fr auto; gap: 6px; }
+.step > button, .step-face {
+  display: grid; align-content: start; justify-items: start; gap: 2px; width: 100%; min-height: 108px; padding: 10px 12px 12px;
+  border: 1px solid var(--line-strong); border-top: 5px solid var(--edge); border-radius: 4px 4px var(--radius-control) var(--radius-control); background: var(--surface); text-align: left;
+}
+.step > button { cursor: pointer; transition: background var(--ease), border-color var(--ease), transform var(--ease); }
+.step > button:hover:not([aria-disabled='true']) { border-color: var(--ink-2); border-top-color: var(--edge); background: var(--bg); }
+.step > button:active:not([aria-disabled='true']) { transform: translateY(1px); }
+.step > button[aria-disabled='true'] { cursor: default; opacity: 0.6; }
+.step b { font-size: 26px; line-height: 1.1; }
+.scale-name { font-weight: 650; }
+.scale-means { font-size: 13px; line-height: 1.35; color: var(--ink-2); }
+.level-1 { --edge: var(--critical); }
+.level-2 { --edge: var(--serious); }
+.level-3 { --edge: var(--warning); }
+.level-4 { --edge: var(--bed-available); }
+.level-5 { --edge: var(--line-strong); }
+.in-force > .step-face { border-color: var(--ink); border-top-color: var(--edge); box-shadow: inset 0 0 0 1px var(--ink); }
+.step-marks { display: flex; flex-wrap: wrap; gap: 4px; min-height: 24px; }
+.mark { padding: 1px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 650; line-height: 1.6; }
+.mark-you { background: var(--ink); color: #fff; }
+.mark-ai { background: var(--accent); color: var(--on-accent); }
+.mark-nurse { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+/* The AI's reading lies there closed until the person has chosen. */
+.slip { display: grid; gap: 8px; padding: 12px 16px; border: 1px dashed var(--control-line); border-radius: var(--radius-control); color: var(--ink-2); }
+.slip h3 { display: flex; align-items: center; gap: 8px; }
+.slip.open { border: 1px solid var(--accent); background: var(--accent-soft); color: var(--ink); animation: open-slip var(--t-control) var(--ease-out); transform-origin: top; }
+.slip-reasons { margin: 0; padding-left: 20px; }
+.slip .toolbar { align-items: center; }
+.slip textarea { width: 100%; background: var(--surface); }
+@keyframes open-slip { from { opacity: 0; transform: scaleY(0.85); } }
+@media (prefers-reduced-motion: reduce) { .slip.open { animation: none; } }
+
+.verdict { display: grid; gap: 6px; padding: 14px 16px; border-radius: var(--radius-control); }
+.verdict.good { background: var(--pill-good); color: var(--pill-good-ink); }
+.verdict.even { background: var(--pill-neutral); color: var(--ink); }
+.verdict.bad { background: var(--pill-serious); color: var(--pill-serious-ink); }
+.verdict strong { font-size: 17px; }
+
+.desk { display: grid; grid-template-columns: minmax(0, 270px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.desk-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.desk-list button { display: grid; gap: 2px; width: 100%; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); text-align: left; cursor: pointer; }
+.desk-list button:hover { border-color: var(--control-line); }
+.desk-list button[aria-current='true'] { border-color: var(--accent); background: var(--accent-soft); }
+.desk-list .sub { overflow: hidden; text-overflow: ellipsis; }
+.desk-case { display: grid; gap: 16px; }
+.desk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 16px; border-radius: var(--radius-panel); background: var(--bg); }
+.desk-bar > p { flex: 1; min-width: min(320px, 100%); }
+.alarm { padding: 12px 16px; border-radius: var(--radius-control); background: var(--pill-bad); color: var(--pill-bad-ink); font-weight: 650; }
+
+.code-word { font-size: 20px; font-weight: 700; letter-spacing: 0.08em; }
+.progress-line { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.progress-line i { display: block; height: 100%; background: var(--accent); transition: width var(--t-control) var(--ease-out); }
+
+@media (max-width: 1099px) { .desk { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 699px) {
+  .scale { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .step { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: none; align-items: center; }
+  .step > button, .step-face { grid-template-columns: 34px minmax(0, 1fr); min-height: 56px; padding: 8px 12px; border: 1px solid var(--line-strong); border-left: 5px solid var(--edge); border-radius: 4px var(--radius-control) var(--radius-control) 4px; }
+  .step b { grid-row: 1 / 3; align-self: center; }
+  .step-marks { min-height: 0; }
+  .vital { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .vital-band { grid-column: 1 / -1; margin-bottom: 4px; }
+}
