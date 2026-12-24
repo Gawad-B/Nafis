@@ -96,7 +96,7 @@ export const DB_TABLES: DbTable[] = [
     col('off_unit', 'boolean', 'The bed is outside the unit the patient needs.'),
     col('method', 'text', 'fcfs (first come, first served), priority, optimiser or manual.'),
     col('decided_by', 'text', 'Who decided.'),
-    col('is_override', 'boolean', 'The bed manager chose the bed by hand, with a reason.'),
+    col('is_override', 'boolean', 'The bed manager or clinical lead chose the bed by hand, with a reason.'),
     col('reason', 'text', 'Written reason. Needed for an override or a transfer.', { null: true }),
     col('is_transfer', 'boolean', 'A settled patient was moved to another bed.'),
   ]),

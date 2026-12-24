@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import type { ExperimentConfig } from '../../../shared/types';
 import { api } from '../../api';
-import { useRole } from '../../role';
+import { runsBeds, useRole } from '../../role';
 import { Button, Drawer, ErrorNote } from '../../ui';
 
 export interface Job { running: boolean; done: number; total: number; error: string | null; resultId: number | null }
@@ -75,11 +75,11 @@ export function RunForm({ job, open, onClose, onStarted }: { job: Job | null; op
             <option value={1.15}>115% of normal</option>
           </select>
         </label>
-        <Button kind="primary" type="submit" disabled={role !== 'bed_manager' || running || sending}>
+        <Button kind="primary" type="submit" disabled={!runsBeds(role) || running || sending}>
           Run experiment
         </Button>
       </form>
-      {role !== 'bed_manager' && <p className="note">Switch the demo role in the top bar to Bed manager to run an experiment.</p>}
+      {!runsBeds(role) && <p className="note">Switch the demo role in the top bar to Bed manager or Clinical lead to run an experiment.</p>}
       {running && job && <div><JobProgress job={job} /></div>}
       {error && <ErrorNote message={error} />}
       {!running && job?.error && <ErrorNote message={job.error} />}

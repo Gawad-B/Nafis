@@ -8,7 +8,7 @@ import { plan, suggest } from './assign/index';
 import { bedCost, checkBed, indexModel, type AssignContext, type ModelIndex } from './assign/rules';
 import { nursesOn } from './roster';
 import {
-  aiReading, DUTY_NURSE, DUTY_NURSE_AFTER_MIN, dutyNurseAccepts, finished, needsAnswer, SENIOR_GAP, sealed, TRIAGE_MIN, validTriage,
+  aiReading, DUTY_NURSE, DUTY_NURSE_AFTER_MIN, dutyNurseAccepts, finished, needsAnswer, SENIOR_GAP, TRIAGE_MIN, validTriage,
   WATCH, WATCH_ACTOR, watchEntry, watchProblem, type OpenTriage, type WatchEntry,
 } from './triage/desk';
 import type { Reading } from './triage/model';
@@ -95,7 +95,10 @@ interface Patient {
   /** Triage found them more urgent than the source did, so they take the turn of somebody less urgent. */
   ahead: boolean;
   open: OpenTriage | null;
-  /** What the AI said when the nurse had chosen; kept until the triage is finished. */
+  /**
+   * What the AI said when the nurse had chosen; kept until the triage is finished. A patient who is still open then has a
+   * warning that a person has seen: without one the triage ends with the choice.
+   */
   reading: Reading | null;
 }
 
@@ -231,7 +234,8 @@ export class HospitalEngine {
       return {
         ...p.open!, arrivalMin: c.arrivalMin,
         dutyNurseMin: triage.mode === 'auto' ? this.triageDue(c) : Math.max(p.slotMin, c.arrivalMin + DUTY_NURSE_AFTER_MIN),
-        reading: sealed(triage.ai) ? null : p.reading,
+        // Also when the authority was lowered since: that holds from the next patient on.
+        reading: p.reading,
         alarm: early?.redFlag ? early.reasons : null,
       };
     }).sort((a, b) => a.arrivalMin - b.arrivalMin || a.caseId - b.caseId);
@@ -549,10 +553,10 @@ export class HospitalEngine {
       patient.open = { ...patient.open!, nurseLevel: nurse, nurseBy: DUTY_NURSE, nurseMin: this.now };
       patient.reading = this.read(patient.caseId);
     }
-    const { ai, accept } = this.desk();
-    if (!needsAnswer(patient.reading, nurse, ai)) return this.finishTriage(patient, null, null, false, DUTY_NURSE);
     // Somebody chose a level and left the warning open.
     if (own !== null) return this.finishTriage(patient, 'unanswered', null, false, DUTY_NURSE);
+    const { ai, accept } = this.desk();
+    if (!needsAnswer(patient.reading, nurse, ai)) return this.finishTriage(patient, null, null, false, DUTY_NURSE);
     // An alarm is followed by protocol; any other warning is a judgement.
     const yes = (ai === 3 && patient.reading!.redFlag) || dutyNurseAccepts(patient.caseId, accept);
     this.finishTriage(patient, yes ? 'accepted' : 'rejected', yes ? null : 'Kept by the duty nurse (simulated answer)', false, DUTY_NURSE);

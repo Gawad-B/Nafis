@@ -16,7 +16,7 @@ import { useSlidingMark } from './ui/motion';
 
 const SPEEDS = [1, 10, 30, 60].map((v) => ({ value: v, label: `${v}` }));
 const VIEWER_HINT = 'Viewers cannot control the clock. Switch the demo role to any other role.';
-const RESET_HINT = 'Only the bed manager can start the hospital again. Switch the demo role to Bed manager.';
+const RESET_HINT = 'Only the bed manager or the clinical lead can start the hospital again. Switch the demo role to Bed manager or Clinical lead.';
 
 const NAV: { id: string; title: string; items: [string, string, IconName][] }[] = [
   {

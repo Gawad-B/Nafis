@@ -110,7 +110,7 @@ Clinical rules such as isolation rooms, one sex per shared room and nurse capaci
 
 ### Transfers and the revision
 
-A transfer (`ops.bed_assignment.is_transfer`) is a settled patient whom the bed manager moved to another bed. It is a stay like any
+A transfer (`ops.bed_assignment.is_transfer`) is a settled patient whom the bed manager or the clinical lead moved to another bed. It is a stay like any
 other, so it counts in the occupancy, but nobody waited for it: every waiting-time, off-unit and override figure leaves it out.
 
 The server names the `ops.engine_state.revision` it loaded each time it saves. If another program has saved since, for example

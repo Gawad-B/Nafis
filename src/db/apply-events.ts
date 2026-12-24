@@ -40,13 +40,15 @@ export const AUTHORITY_NAMES: Record<AiAuthority, string> = {
 };
 
 /** What the log says about a triage: every answer to a warning, and everything a person at the desk decided. */
-function triageLog({ nurseLevel, ai, answer, reason, senior, finalLevel }: TriageNote): string {
+function triageLog({ nurseLevel, ai, answer, reason, senior, finalLevel, finalBy }: TriageNote): string {
   const nurse = ` triaged at level ${finalLevel}`;
   if (answer === null) return nurse;
   const warning = `the AI warned of level ${ai!.level} (risk ${(100 * (ai!.risk ?? 0)).toFixed(1)}%)`;
   if (answer === 'accepted') return `${nurse}: ${warning}, and it was accepted over level ${nurseLevel}`;
   if (answer === 'unanswered') return `${nurse}: ${warning}, and nobody answered`;
-  return `${nurse}: ${warning}, and it was turned down${senior ? ' with a senior' : ''}. Reason: ${reason}`;
+  // The clinical lead is the senior: there was no second person.
+  const by = finalBy === 'clinical_lead' ? ' by the clinical lead' : senior ? ' with a senior' : '';
+  return `${nurse}: ${warning}, and it was turned down${by}. Reason: ${reason}`;
 }
 
 interface Changes {

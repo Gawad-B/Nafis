@@ -17,6 +17,7 @@ import { practiceRoutes } from './practice';
 import { recordRoutes } from './records';
 import { liveRoutes } from './routes-live';
 import { triageRoutes } from './triage';
+import { triageAnalysisRoutes } from './triage-analysis';
 import { studyRoutes } from './triage-study';
 
 export interface AppDeps {
@@ -106,6 +107,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   analyticsRoutes(app, deps.hospital, deps.db, deps.refresh);
   planningRoutes(app, deps.hospital, deps.db);
   triageRoutes(app, deps.hospital, deps.db);
+  triageAnalysisRoutes(app, deps.hospital, deps.db);
   practiceRoutes(app, deps.db);
   studyRoutes(app, deps.db, deps.studyInput ?? (() => tx(loadStudyInput)));
   experimentRoutes(app, deps.experiments, deps.db);

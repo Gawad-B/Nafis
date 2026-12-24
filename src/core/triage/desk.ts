@@ -109,9 +109,11 @@ export function finished(o: {
   reading: Reading | null; ai: AiAuthority; answer: TriageAnswer | null; reason: string | null; senior: boolean; by: string;
 }): TriageNote {
   const { open, reading, ai, answer } = o;
+  // An answered warning was seen, whatever the AI may do by now.
+  const shown = answer !== null || !sealed(ai);
   return {
     nurseLevel: open.nurseLevel, nurseBy: open.nurseBy, nurseMin: open.nurseMin,
-    ai: ai === 0 || reading === null ? null : { ...reading, shown: !sealed(ai) },
+    ai: reading === null || (ai === 0 && !shown) ? null : { ...reading, shown },
     answer, reason: o.reason, senior: o.senior,
     finalLevel: answer === 'accepted' ? reading!.level! : open.nurseLevel, finalBy: o.by,
   };

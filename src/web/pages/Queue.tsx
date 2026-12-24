@@ -1,11 +1,11 @@
-// The bed manager's working screen: who is waiting, what the system suggests and why.
+// The working screen of whoever runs the beds: who is waiting, what the system suggests and why.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ComponentProps, FormEvent, MouseEvent } from 'react';
 import type { AuditRow, BlockReason, ClockBody, DecisionBody, LiveState, Policy, RequestView } from '../../shared/types';
 import { ApiFailure, api, ofOtherRun } from '../api';
 import { DEPT_NAMES, POLICY_NAMES, fmtDateTime, fmtMin, fmtNum } from '../format';
 import { useLive } from '../live';
-import { useRole } from '../role';
+import { ACTOR_NAMES, runsBeds, useRole } from '../role';
 import { reasonOk } from '../scene/reason';
 import { Gauge } from '../charts';
 import { AcuityBadge, Button, Chips, ErrorNote, JumpNav, Page, Panel, Pill, SearchField, Segmented, Table, useRowEntrance } from '../ui';
@@ -46,7 +46,7 @@ function Settings() {
   const { live, clock } = useLive();
   const { role } = useRole();
   const [error, setError] = useState<string | null>(null);
-  const locked = role !== 'bed_manager' || !live;
+  const locked = !runsBeds(role) || !live;
   const send = (body: ClockBody) => {
     setError(null);
     clock(body).catch((e: unknown) => {
@@ -71,10 +71,10 @@ function Settings() {
             {POLICY_HELP[live.policy]}{' '}
             {live.mode === 'auto'
               ? 'Placed automatically, so this list usually holds only patients with no allowed bed.'
-              : 'Nothing moves until the bed manager approves.'}
+              : 'Nothing moves until the bed manager or clinical lead approves.'}
           </>
         )}
-        {role !== 'bed_manager' && ' Only the bed manager can change these.'}
+        {!runsBeds(role) && ' Only the bed manager or clinical lead can change these.'}
       </p>
       {error && <ErrorNote message={error} />}
     </section>
@@ -203,7 +203,7 @@ function Actions({ request, gate, onDone, onStale, onNote }: {
     here.current = true;
     return () => { here.current = false; };
   }, []);
-  const manager = role === 'bed_manager';
+  const manager = runsBeds(role);
   const { bedId, alternatives } = request.suggestion;
   // The list refreshes under the form, so a chosen bed may have been taken since.
   const pick = alternatives.find((a) => String(a.bedId) === chosen);
@@ -245,7 +245,7 @@ function Actions({ request, gate, onDone, onStale, onNote }: {
 
   return (
     <div className="detail">
-      {!manager && <p className="note">Only the bed manager can assign beds. Switch the demo role at the top to Bed manager.</p>}
+      {!manager && <p className="note">Only the bed manager or clinical lead can assign beds. Switch the demo role at the top to Bed manager or Clinical lead.</p>}
       <div className="actions">
         {bedId !== null && (
           <Button kind="primary" disabled={!manager} aria-disabled={gate.shut} onClickCapture={gate.guard} onClick={() => void send({ action: 'accept', bedId })}>
@@ -404,7 +404,7 @@ const KINDS: { value: DecisionKind | 'all'; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'assign', label: 'As suggested' },
   { value: 'override', label: 'Changed the suggestion' },
-  { value: 'transfer', label: 'Moved by the bed manager' },
+  { value: 'transfer', label: 'Moved by hand' },
 ];
 const DECISION_STEP = 12;
 
@@ -450,9 +450,9 @@ function Decisions({ changed }: { changed: string }) {
                 empty={filtered ? 'No decision matches the search and filter.' : 'No beds have been assigned recently.'}
                 columns={[
                   { key: 'at', label: 'Time', render: (r) => fmtDateTime(r.at) },
-                  { key: 'actor', label: 'Decided by', render: (r) => (r.actor === 'system' ? 'System' : 'Bed manager') },
+                  { key: 'actor', label: 'Decided by', render: (r) => ACTOR_NAMES[r.actor] ?? r.actor },
                   { key: 'action', label: 'Decision', render: (r) => (r.action === 'override' ? <Pill tone="warning">Changed the suggestion</Pill>
-                    : r.action === 'transfer' ? <Pill tone="neutral" icon="arrow">Moved by the bed manager</Pill>
+                    : r.action === 'transfer' ? <Pill tone="neutral" icon="arrow">Moved by hand</Pill>
                       : <Pill tone="neutral" icon="check">As suggested</Pill>) },
                   { key: 'detail', label: 'Details', render: (r) => readableDetail(r.detail) },
                 ]}

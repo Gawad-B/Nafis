@@ -20,7 +20,7 @@ export type Selection =
   | { kind: 'bed'; roomId: number; bedId: number }
   | { kind: 'transition'; code: string };
 
-/** What the bed manager may start from a bed. */
+/** What whoever runs the beds may start from a bed. */
 interface MoveActions { allowed: boolean; hint: string; start(caseId: number): void }
 
 interface Props {
@@ -30,6 +30,8 @@ interface Props {
   live: LiveState | null;
   onSelect(next: Selection): void;
   onClose(): void;
+  /** Opens Operations at Triage; left out for who may not triage. */
+  onTriage?(): void;
 }
 
 const PRESSURE = { positive: 'Positive pressure', negative: 'Negative pressure', neutral: 'Neutral pressure' };
@@ -153,21 +155,23 @@ function EquipmentList({ rows, empty }: { rows: EquipmentRow[]; empty: string })
 }
 
 /** Who decides at the triage desk, how much the AI may do there, and what came of it. */
-function TriageDeskView({ live }: { live: LiveState }) {
+/** `open` is given to whoever runs triage: it opens the desk here, in Operations. */
+function TriageDeskView({ live, open }: { live: LiveState; open?(): void }) {
   const triage = live.triage!;
   const lamp = aiLamp(triage);
   return (
     <>
       <h3>The triage desk</h3>
       <Facts rows={[
-        ['Who decides', triage.mode === 'manual' ? 'A person at the triage page' : 'The duty nurse (simulated)'],
+        ['Who decides', triage.mode === 'manual' ? 'A person at the desk' : 'The duty nurse (simulated)'],
         ['At the desk now', `${live.ed.atTriage ?? 0}`],
         ['The AI, as the lamp shows', <span className="hv-status hv-wrap"><i className="hv-lamp" style={{ background: lamp.colour }} aria-hidden="true" />{lamp.words}</span>],
         ['Raised at triage, still here', `${triage.raised.length}`],
       ]} />
       {triage.silencedByWatch && <p className="hv-muted">{triage.silencedByWatch}.</p>}
       <p className="hv-actions">
-        <Link to="/triage">Open the triage desk</Link>
+        {open && <button type="button" className="hv-link" onClick={open}>Open the triage desk</button>}
+        <Link to="/triage">Open the full triage page</Link>
         <Link to="/ai">What the AI may do</Link>
       </p>
     </>
@@ -204,7 +208,7 @@ function RoomEquipment({ room }: { room: Room }) {
   );
 }
 
-function RoomView({ room, hospital, live, onSelect, move }: { room: Room } & Pick<Props, 'hospital' | 'live' | 'onSelect' | 'move'>) {
+function RoomView({ room, hospital, live, onSelect, move, onTriage }: { room: Room } & Pick<Props, 'hospital' | 'live' | 'onSelect' | 'move' | 'onTriage'>) {
   const beds = hospital.model.beds.filter((b) => b.roomId === room.id);
   return (
     <>
@@ -216,7 +220,7 @@ function RoomView({ room, hospital, live, onSelect, move }: { room: Room } & Pic
         )],
         ...roomZoneFacts(room, hospital, live),
       ]} />
-      {room.type === 'triage' && live?.triage && <TriageDeskView live={live} />}
+      {room.type === 'triage' && live?.triage && <TriageDeskView live={live} open={onTriage} />}
       <TransitionList list={hospital.transitions.filter((t) => t.roomId === room.id)} onSelect={onSelect} />
       {beds.length === 1 ? (
         <>
@@ -350,7 +354,7 @@ function DeptView({ dept, hospital, live, onSelect }: { dept: DeptCode } & Pick<
   );
 }
 
-export function SidePanel({ selection, hospital, live, onSelect, onClose, move }: Props) {
+export function SidePanel({ selection, hospital, live, onSelect, onClose, move, onTriage }: Props) {
   const { model } = hospital;
   const panel = useRef<HTMLElement>(null);
   let title: string;
@@ -370,7 +374,7 @@ export function SidePanel({ selection, hospital, live, onSelect, onClose, move }
     if (selection.kind === 'room') {
       title = `${ROOM_NAMES[room.type]} ${room.code}`;
       back = { label: DEPT_NAMES[room.dept], to: { kind: 'dept', dept: room.dept } };
-      body = <RoomView room={room} hospital={hospital} live={live} onSelect={onSelect} move={move} />;
+      body = <RoomView room={room} hospital={hospital} live={live} onSelect={onSelect} move={move} onTriage={onTriage} />;
     } else {
       title = `Bed ${model.beds.find((b) => b.id === selection.bedId)!.code}`;
       back = { label: `Room ${room.code}`, to: { kind: 'room', roomId: room.id } };

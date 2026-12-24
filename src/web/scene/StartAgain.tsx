@@ -3,7 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ofOtherRun } from '../api';
 import { useLive } from '../live';
-import { useRole } from '../role';
+import { runsBeds, useRole } from '../role';
 import { Button } from '../ui';
 import { RESTARTED, confirmWords, firstLeft } from './reset';
 import './reset.css';
@@ -54,7 +54,7 @@ export function useCountdown(restartsAt: number | null | undefined): number | nu
 export function StartAgain({ hint, now = false }: { hint: string; now?: boolean }) {
   const { live, change } = useLive();
   // The server lets nobody else do it.
-  const viewer = useRole().role !== 'bed_manager';
+  const viewer = !runsBeds(useRole().role);
   const busy = useSyncExternalStore(watch, () => running);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);

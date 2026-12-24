@@ -1,6 +1,6 @@
-// Six Sigma view of the two waits: defects, sigma level, control chart, Pareto and a DMAIC table.
+// Six Sigma view of the two waits and of the triage level: defects, sigma level, control chart, Pareto and a DMAIC table.
 import { useState } from 'react';
-import type { QualityReport } from '../../shared/types';
+import type { QualityReport, TriageQuality } from '../../shared/types';
 import { ControlChart, Gauge, ParetoChart } from '../charts';
 import { timeTicks } from '../charts/frame';
 import { fmtNum, fmtPct } from '../format';
@@ -11,13 +11,17 @@ import { dayNumber, shortDay } from './core/helpers';
 import { Disconnected } from './core/parts';
 import { axisWait, causeName, controlSentence, dmaic, fmtWait, PROCESS_STEPS } from './analysis/helpers';
 import { Status } from './analysis/parts';
+import { TriageQualityView } from './analysis/TriageQualityView';
 import './quality.css';
 
 type Process = QualityReport['process'];
 
-const OPTIONS: { value: Process; label: string }[] = [
+type Tab = Process | 'triage';
+
+const OPTIONS: { value: Tab; label: string }[] = [
   { value: 'provider_wait', label: 'Arrival to first provider' },
   { value: 'bed_wait', label: 'Bed request to bed' },
+  { value: 'triage', label: 'AI triage' },
 ];
 
 const day = (label: string) => shortDay(dayNumber(label));
@@ -134,14 +138,15 @@ function Report({ report }: { report: QualityReport }) {
 }
 
 export default function Quality() {
-  const [process, setProcess] = useState<Process>('provider_wait');
+  const [tab, setTab] = useState<Tab>('provider_wait');
   const now = useLive().live?.nowIso ?? null;
   // Asked for once the virtual time is known, so that every report has its moment.
-  const quality = useApi<QualityReport, string | null>(now && `/api/analytics/quality?process=${process}`, 30_000, { mark: () => now });
+  const quality = useApi<QualityReport, string | null>(now && tab !== 'triage' ? `/api/analytics/quality?process=${tab}` : null, 30_000, { mark: () => now });
+  const triage = useApi<TriageQuality, string | null>(now && tab === 'triage' ? '/api/analytics/triage-quality' : null, 30_000, { mark: () => now });
   const report = quality.data;
-  // The moment of the report shown, not of the running clock. It stays while the other process is fetched.
+  // The moment of the report shown, not of the running clock. It stays while another report is fetched.
   const [asOf, setAsOf] = useState(now);
-  const moment = quality.mark ?? asOf ?? now;
+  const moment = (tab === 'triage' ? triage.mark : quality.mark) ?? asOf ?? now;
   if (moment !== asOf) setAsOf(moment);
 
   return (
@@ -149,14 +154,25 @@ export default function Quality() {
       title="Quality"
       tag="generated"
       asOf={moment ?? undefined}
-      intro="How often a wait is too long, whether it is stable from day to day, and where the late cases come from."
+      intro={tab === 'triage'
+        ? 'How often the triage level is wrong, whether that is stable from day to day, and why critical patients are still overlooked.'
+        : 'How often a wait is too long, whether it is stable from day to day, and where the late cases come from.'}
     >
       <Disconnected />
-      <Tabs<Process> label="Process" value={process} options={OPTIONS} onChange={setProcess} panelId="quality" />
+      <Tabs<Tab> label="Process" value={tab} options={OPTIONS} onChange={setTab} panelId="quality" />
       <div className="analysis">
-        <TabPanel id="quality" value={process}>
-          <Status {...quality} />
-          {report && (report.units === 0 ? <p className="empty">No waits have been measured in the last 28 virtual days.</p> : <Report report={report} />)}
+        <TabPanel id="quality" value={tab}>
+          {tab === 'triage' ? (
+            <>
+              <Status {...triage} />
+              {triage.data && <TriageQualityView report={triage.data} />}
+            </>
+          ) : (
+            <>
+              <Status {...quality} />
+              {report && (report.units === 0 ? <p className="empty">No waits have been measured in the last 28 virtual days.</p> : <Report report={report} />)}
+            </>
+          )}
         </TabPanel>
       </div>
     </Page>

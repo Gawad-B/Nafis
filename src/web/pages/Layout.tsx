@@ -1,7 +1,7 @@
 // Department layout: where departments sit now, and where three search methods would put them.
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import type { DeptCode, LayoutMethod, LayoutReport, LayoutResult, ZoneReport } from '../../shared/types';
+import type { DeptCode, LayoutMethod, LayoutReport, LayoutResult, TriagePaths, ZoneReport } from '../../shared/types';
 import { api } from '../api';
 import { LineChart } from '../charts';
 import { DEPT_NAMES, fmtNum, fmtPct } from '../format';
@@ -11,6 +11,8 @@ import { Disconnected, MoreRows } from './core/parts';
 import { FloorPlan } from './analysis/FloorPlan';
 import { convergence, movedFrom, savedShare, topFlows } from './analysis/helpers';
 import { Status } from './analysis/parts';
+import { averageMetres, COLUMNS_NOTE, metresChange, metresToBed, planSentence, walkingSentence } from './analysis/triage';
+import type { MetresRow, PatientGroup } from './analysis/triage';
 import './layout.css';
 
 const METHODS: Record<LayoutMethod, { name: string; meaning: string; colour: string }> = {
@@ -24,6 +26,64 @@ const ALL = Object.keys(METHODS) as LayoutMethod[];
 const FIRST_FLOWS = 5;
 
 const percent = (share: number) => fmtPct(share, 1);
+
+const GROUPS: { key: PatientGroup; label: string; tile: 'blue' | 'peach' | 'lavender' }[] = [
+  { key: 'patients', label: 'Average metres to the first bed, all patients', tile: 'blue' },
+  { key: 'urgent', label: 'Average metres to the first bed, level 1 or 2', tile: 'peach' },
+  { key: 'raised', label: 'Average metres to the first bed, raised by the AI', tile: 'lavender' },
+];
+
+/** The way from the emergency department to the first inpatient bed of the triaged patients. */
+function TriageWay({ report, proposed }: { report: LayoutReport; proposed?: LayoutResult }) {
+  const paths = useApi<TriagePaths>('/api/analytics/triage-paths', 30_000);
+  const rows = paths.data ? metresToBed(paths.data.rows, report.current.layout, report.distances) : [];
+  const after = proposed && paths.data ? metresToBed(paths.data.rows, proposed.layout, report.distances) : null;
+  const [before, planned] = [averageMetres(rows, 'patients'), after && averageMetres(after, 'patients')];
+  const afterOf = new Map(after?.map((r) => [r.dept, r.metres]));
+
+  return (
+    <Panel
+      title="From the triage desk to the bed"
+      note="First inpatient bed of the patients triaged in the last 28 full virtual days and today. Metres are estimated walking metres from the emergency department; averages count each patient once."
+      tag="generated"
+    >
+      <Status {...paths} />
+      {paths.data && (rows.length === 0 ? <p className="empty">No triaged patient has had an inpatient bed yet.</p> : (
+        <>
+          <div className="stats">
+            {GROUPS.map((g) => {
+              const now = averageMetres(rows, g.key);
+              const next = after ? averageMetres(after, g.key) : null;
+              return (
+                <Stat
+                  key={g.key} label={g.label} value={now === null ? '–' : `${fmtNum(now)} m`} icon="building" tile={g.tile}
+                  change={now !== null && next !== null ? metresChange(now, next) : undefined}
+                  detail={now === null ? 'No such patient yet' : next === null ? 'Plan in use now' : `${fmtNum(next)} m in the proposed plan`}
+                />
+              );
+            })}
+          </div>
+          <Table
+            columns={[
+              { key: 'dept', label: 'Department', render: (r: MetresRow) => DEPT_NAMES[r.dept] },
+              { key: 'patients', label: 'Patients', num: true, render: (r) => fmtNum(r.patients) },
+              { key: 'urgent', label: 'Level 1 or 2', num: true, render: (r) => fmtNum(r.urgent) },
+              { key: 'raised', label: 'Raised by the AI', num: true, render: (r) => fmtNum(r.raised) },
+              { key: 'metres', label: 'Metres now', num: true, render: (r) => fmtNum(r.metres) },
+              ...(after ? [{ key: 'after', label: 'Metres in the proposed plan', num: true, render: (r: MetresRow) => fmtNum(afterOf.get(r.dept)) }] : []),
+            ]}
+            rows={rows}
+            keyOf={(r) => r.dept}
+            empty="No departments."
+          />
+          <p className="note">{COLUMNS_NOTE}</p>
+          {proposed && before !== null && planned !== null && <p>{planSentence(before, planned, savedShare(report.current.cost, proposed.cost))}</p>}
+          <p>{walkingSentence(rows)}</p>
+        </>
+      ))}
+    </Panel>
+  );
+}
 
 export default function Layout() {
   const layout = useApi<LayoutReport>('/api/layout');
@@ -143,6 +203,8 @@ export default function Layout() {
                 />
               </Panel>
             </div>
+
+            <TriageWay report={report} proposed={selected} />
 
             <Panel
               title="Search for a better plan"

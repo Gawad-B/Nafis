@@ -3,12 +3,14 @@ import { useState } from 'react';
 import { TARGET_WAIT_MIN, UNIT_OPTIONS } from '../../core/units';
 import type { Acuity, AuditRow, DataSourceInfo, UnitCode } from '../../shared/types';
 import { DEPT_NAMES, fmtDateTime, fmtMin, fmtNum } from '../format';
+import { ACTOR_NAMES } from '../role';
 import { AcuityBadge, DataTag, Disclosure, Page, Panel, Stat, Table, Tabs } from '../ui';
 import { useApi } from '../useApi';
 import { DatabaseSchema } from './analysis/DatabaseSchema';
 import { readableDates } from './analysis/helpers';
 import { StarSchema } from './analysis/StarSchema';
 import { Status } from './analysis/parts';
+import { TriageMethod } from './analysis/TriageMethod';
 import { Disconnected } from './core/parts';
 import './datamethod.css';
 
@@ -29,7 +31,7 @@ const RULES = [
 ];
 
 const SCORE_PARTS = [
-  { part: 'Urgency', weight: '50', how: 'Urgency is 1, 0.75, 0.5, 0.25 or 0 for triage levels 1 to 5 (triage is the urgency level given on arrival).' },
+  { part: 'Urgency', weight: '50', how: 'Urgency is 1, 0.75, 0.5, 0.25 or 0 for triage levels 1 to 5. The level is the one in force after triage, which the nurse, not the AI, has set.' },
   { part: 'Waiting', weight: '35', how: 'Waiting is the time waited divided by the target time, at most 1.' },
   { part: 'Context', weight: '15', how: 'Context is 1 when moving the patient would free an intensive care bed someone is waiting for, 0.5 for airborne isolation, otherwise 0.' },
 ];
@@ -69,10 +71,11 @@ const KINDS = [
   { kind: 'generated', label: 'Generated sources', icon: 'simulation', tile: 'peach', detail: 'Made up for this project' },
 ] as const;
 const KIND_ORDER: string[] = KINDS.map((k) => k.kind);
-type Part = 'sources' | 'method' | 'database' | 'system' | 'audit';
+type Part = 'sources' | 'method' | 'triage' | 'database' | 'system' | 'audit';
 const PARTS: { value: Part; label: string }[] = [
   { value: 'sources', label: 'Data' },
   { value: 'method', label: 'Bed choice' },
+  { value: 'triage', label: 'AI triage' },
   { value: 'database', label: 'Database' },
   { value: 'system', label: 'Warehouse' },
   { value: 'audit', label: 'Audit log' },
@@ -96,7 +99,7 @@ export default function DataMethod() {
   const tab = (value: Part) => ({ className: 'page steps part', hidden: part !== value });
 
   return (
-    <Page title="Data and method" intro="What is real, what was worked out or made up, how beds are chosen, and what the results cannot tell you.">
+    <Page title="Data and method" intro="What is real, what was worked out or made up, how patients are triaged and beds are chosen, and what the results cannot tell you.">
       <Disconnected />
       <Tabs<Part> label="Part of the page" value={part} options={PARTS} onChange={setPart} panelId="method" />
       <div className="page analysis" id="method" role="tabpanel" aria-labelledby={`method-tab-${part}`}>
@@ -140,12 +143,12 @@ export default function DataMethod() {
             <h3>Limits</h3>
             <ul className="prose">
               <li>The visits come from many US hospitals, so this is a virtual hospital, not a real one.</li>
-              <li>Only patients admitted through the emergency department exist.</li>
+              <li>Every patient comes through the emergency department: there are no planned admissions.</li>
               <li>Patients under 16 are left out.</li>
               <li>The simulation shows how the software behaves. It does not show a clinical benefit.</li>
               <li>There are no transfers to other hospitals. A real hospital would send some patients elsewhere instead of letting them wait a day.</li>
               <li>Building, staff, equipment, cleaning time and nurse ratios are assumptions.</li>
-              <li>The bed manager role is a demo switch, not a login.</li>
+              <li>The roles, such as bed manager and clinical lead, are a demo switch, not a login.</li>
             </ul>
             <h3>Terms of the CDC data</h3>
             <p className="prose">
@@ -161,7 +164,7 @@ export default function DataMethod() {
         </div>
 
         <div {...tab('method')}>
-          <Panel title="How a bed is chosen" note="The bed manager accepts the suggestion or overrides it with a written reason. In automatic mode suggestions are applied by the system.">
+          <Panel title="How a bed is chosen" note="The bed manager or clinical lead accepts the suggestion or overrides it with a written reason. In automatic mode suggestions are applied by the system.">
             <h3>Hard rules, never broken by any method or person</h3>
             <ol className="step-cards">
               {RULES.map((rule) => <li key={rule}>{rule}</li>)}
@@ -219,6 +222,10 @@ export default function DataMethod() {
 
         </div>
 
+        <div {...tab('triage')}>
+          <TriageMethod />
+        </div>
+
         <div {...tab('database')}>
           <DatabaseSchema />
         </div>
@@ -252,7 +259,7 @@ export default function DataMethod() {
                 <Table
                   columns={[
                     { key: 'at', label: 'Time', render: (a: AuditRow) => fmtDateTime(a.at) },
-                    { key: 'actor', label: 'Who', render: (a) => a.actor },
+                    { key: 'actor', label: 'Who', render: (a) => ACTOR_NAMES[a.actor] ?? a.actor },
                     { key: 'action', label: 'Action', render: (a) => a.action },
                     { key: 'entity', label: 'On', render: (a) => a.entity },
                     { key: 'detail', label: 'Detail', render: (a) => readableDates(a.detail) },

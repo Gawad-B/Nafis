@@ -122,13 +122,13 @@ export function useLevelKeys(on: boolean, choose: (level: Acuity) => void): void
   }, [on]);
 }
 
-/** The AI's second reading: sealed, or opened. */
-export function Slip({ open, title, children }: { open: boolean; title: string; children?: ReactNode }) {
+/** The AI's second reading: sealed, or opened. `quiet`: the page itself tells a screen reader about it. */
+export function Slip({ open, title, quiet, children }: { open: boolean; title: string; quiet?: boolean; children?: ReactNode }) {
   const box = useRef<HTMLElement>(null);
   // It opens under the scale, which can be below the edge of the window.
   useEffect(() => { if (open) box.current?.scrollIntoView({ block: 'nearest' }); }, [open]);
   return (
-    <section className={open ? 'slip open' : 'slip'} aria-live="polite" ref={box}>
+    <section className={open ? 'slip open' : 'slip'} aria-live={quiet ? undefined : 'polite'} ref={box}>
       <h3><Icon name={open ? 'ai' : 'sealed'} />{title}</h3>
       {children}
     </section>
@@ -146,13 +146,17 @@ export const OUTCOMES: Record<TriageCase['outcome'], string> = {
   died: 'died', intensive_care: 'went to intensive care', admitted: 'was admitted to a ward', home: 'went home',
 };
 
-/** One sentence on a finished decision. `ai`: what the person heard from the AI, null when it was off or silent. */
-export function verdictOf({ first, final, critical, outcome, ai }: {
-  first: Acuity; final: Acuity; critical: boolean; outcome: TriageCase['outcome']; ai: 'warned' | 'quiet' | null;
+/**
+ * One sentence on a finished decision. `ai`: what the person heard from the AI, null when it was off or silent.
+ * `chooser`: who chose the first level, when that was not the reader.
+ */
+export function verdictOf({ first, final, critical, outcome, ai, chooser }: {
+  first: Acuity; final: Acuity; critical: boolean; outcome: TriageCase['outcome']; ai: 'warned' | 'quiet' | null; chooser?: string;
 }): { tone: 'good' | 'even' | 'bad'; text: string } {
   if (critical) {
-    if (first <= 2) return { tone: 'good', text: 'You recognised a critical patient on your own.' };
-    if (final <= 2) return { tone: 'good', text: 'You overlooked a critical patient at first, and the warning you accepted corrected it.' };
+    const who = chooser ? `The ${chooser.toLowerCase()}` : 'You';
+    if (first <= 2) return { tone: 'good', text: `${who} recognised a critical patient ${chooser ? 'without the AI' : 'on your own'}.` };
+    if (final <= 2) return { tone: 'good', text: `${who} overlooked a critical patient at first, and the warning you accepted corrected it.` };
     return { tone: 'bad', text: {
       warned: 'This patient was critical. The AI warned, and the warning was turned down.',
       quiet: 'This patient was critical, and neither you nor the AI noticed.',

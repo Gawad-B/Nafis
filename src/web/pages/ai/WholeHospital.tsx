@@ -6,7 +6,7 @@ import { api } from '../../api';
 import { IntervalChart } from '../../charts';
 import { timeTicks } from '../../charts/frame';
 import { fmtNum, fmtPct } from '../../format';
-import { Button, Disclosure, ErrorNote, Panel, Table } from '../../ui';
+import { Button, DataTag, Disclosure, ErrorNote, Panel, Stat, Table } from '../../ui';
 import type { Column } from '../../ui';
 import { useApi } from '../../useApi';
 import { axisDiff, fmtDiff, fmtWait, verdict } from '../analysis/helpers';
@@ -23,7 +23,7 @@ interface Measure { key: keyof StudyMetrics; name: string; meaning: string; form
 const share = (v: number) => fmtPct(v, 1);
 const MEASURES: Measure[] = [
   { key: 'missedShare', name: 'Critical patients overlooked', meaning: 'Intensive care or death, and level 3 to 5.', format: share },
-  { key: 'overcalledShare', name: 'Others called urgent', meaning: 'Not critical, and level 1 or 2.', format: share },
+  { key: 'overcalledShare', name: 'Others given level 1 or 2', meaning: 'Not critical, and level 1 or 2 in the end.', format: share },
   { key: 'doctorCaughtMin', name: 'To the doctor: caught by the AI', meaning: 'Overlooked by the nurse, and the AI warns. The same people in every column.', format: fmtWait },
   { key: 'doctorCriticalMin', name: 'To the doctor: all critical patients', meaning: 'From the door to a treatment room.', format: fmtWait },
   { key: 'doctorOthersMin', name: 'To the doctor: everybody else', meaning: 'What the others pay for it.', format: fmtWait },
@@ -64,6 +64,46 @@ function Findings({ study: { results, config }, smaller }: { study: StoredStudy;
   );
 }
 
+/** A difference of two shares, in percentage points. */
+const points = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmtNum(Math.abs(v) * 100, 1)} points`;
+const TONES = { shorter: 'good', longer: 'bad', unclear: 'neutral' } as const;
+const TIME_WORDS = { shorter: 'Shorter', longer: 'Longer', unclear: 'No clear difference' } as const;
+const SHARE_WORDS = { shorter: 'Fewer', longer: 'More', unclear: 'No clear difference' } as const;
+/** Good and bad news get the same card, so neither is easier to miss. */
+const KEY_FIGURES = [
+  { key: 'missedShare', label: 'Critical patients overlooked', icon: 'patient', tile: 'peach', format: share, diff: points, words: SHARE_WORDS },
+  { key: 'doctorCaughtMin', label: 'Way to the doctor, patients the AI caught', icon: 'clock', tile: 'lavender', format: fmtWait, diff: fmtDiff, words: TIME_WORDS },
+  { key: 'bedCaughtMin', label: 'Wait for a bed, patients the AI caught', icon: 'bed', tile: 'lavender', format: fmtWait, diff: fmtDiff, words: TIME_WORDS },
+  { key: 'bedCriticalMin', label: 'Wait for a bed, all critical patients', icon: 'bed', tile: 'peach', format: fmtWait, diff: fmtDiff, words: TIME_WORDS },
+] as const;
+
+function KeyFigures({ study: { results } }: { study: StoredStudy }) {
+  const nurse = results.find((r) => r.arm === 'nurse')!;
+  const all = results.find((r) => r.arm === 'accept100')!;
+  return (
+    <>
+      <p className="note">Every warning accepted, compared with the nurse alone. <DataTag kind="generated" /></p>
+      <div className="stats">
+        {KEY_FIGURES.map((f) => {
+          const d = all.diff![f.key];
+          const kind = verdict(d);
+          return (
+            <Stat
+              key={f.key}
+              label={f.label}
+              value={f.format(all.mean[f.key])}
+              icon={f.icon}
+              tile={f.tile}
+              change={{ text: f.diff(d.mean), tone: TONES[kind] }}
+              detail={`${f.words[kind]}. Nurse alone: ${f.format(nurse.mean[f.key])}. 95% interval of the difference: ${f.diff(d.lo)} to ${f.diff(d.hi)}`}
+            />
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 function RunStudy({ lead, job, onStarted }: { lead: boolean; job: ExperimentJob | null; onStarted(): void }) {
   const [replicates, setReplicates] = useState('40');
   const [seed, setSeed] = useState('1');
@@ -79,7 +119,7 @@ function RunStudy({ lead, job, onStarted }: { lead: boolean; job: ExperimentJob 
       setError(failure instanceof Error ? failure.message : 'The study could not be started.');
     }
   };
-  if (job?.running) return <p className="sim-job"><progress value={job.done} max={job.total || 1} aria-label="Progress of the study" /> {job.done} of {job.total} runs finished</p>;
+  if (job?.running) return <p className="sim-job"><progress value={job.done} max={job.total || 1} aria-label="Progress of the triage study" /> <strong>Triage study running.</strong> {job.done} of {job.total} runs finished</p>;
   return (
     <form className="toolbar" onSubmit={submit}>
       <label className="field">Hospitals (2 to 200)<input type="number" required min={2} max={200} value={replicates} onChange={(e) => setReplicates(e.target.value)} /></label>
@@ -118,6 +158,7 @@ export function WholeHospital({ lead }: { lead: boolean }) {
         const rows = (key: keyof StudyMetrics) => others.map((r) => ({ key: r.arm, label: ARMS[r.arm], colour: COLOURS[r.arm], ...r.diff![key] }));
         return (
           <>
+            <KeyFigures study={study} />
             <Panel title="Does better triage help the hospital?" tag="generated" note="Real patients in a simulated hospital: the same arrivals, beds and nurses each time, and only the triage differs.">
               <Findings study={study} smaller={list.find((s) => s.config.seed === study.config.seed && s.config.replicates < study.config.replicates && s.id < study.id)} />
             </Panel>

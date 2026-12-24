@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { DeptCode, Paged, PatientDetail, PatientSummary } from '../../shared/types';
 import { ACUITY_NAMES, DEPT_NAMES, fmtDateTime, fmtMin, fmtNum, fmtPct } from '../format';
 import { useLive } from '../live';
+import { ACTOR_NAMES } from '../role';
 import { navigate, useRoute } from '../router';
 import { AcuityBadge, Button, Chips, DataTag, Drawer, Page, Panel, Pill, TabPanel, Table, Tabs, Tip } from '../ui';
 import { useApi } from '../useApi';
@@ -75,7 +76,7 @@ function Part({ title, tag, note, children }: { title: string; tag: 'real' | 'de
   );
 }
 
-const BY: Record<string, string> = { duty_nurse: 'The duty nurse', triage_nurse: 'The triage nurse' };
+const chooser = (who: string): string => (ACTOR_NAMES[who] ? `The ${ACTOR_NAMES[who].toLowerCase()}` : who);
 const CALM: Record<string, string> = {
   quiet: 'The AI had no warning.', unsure: 'The AI was not sure, which is no reason for a warning.', unreadable: 'The AI could not read this patient.',
 };
@@ -84,10 +85,10 @@ const CALM: Record<string, string> = {
 function TriageStory({ t }: { t: NonNullable<PatientDetail['triage']> }) {
   const { ai } = t;
   return (
-    <Part title="Triage in this hospital" tag="generated" note="The nurse chooses first, then the AI may argue for more urgency, and a person decides.">
+    <Part title="Triage in this hospital" tag="generated" note="The nurse chooses first, then the AI may argue for more urgency. The AI never decides.">
       <ol className="stays">
         <li>
-          <strong>{BY[t.nurseBy] ?? t.nurseBy} chose level {t.nurseLevel}</strong>
+          <strong>{chooser(t.nurseBy)} chose level {t.nurseLevel}</strong>
           <span className="sub">{fmtDateTime(t.nurseAt)}</span>
         </li>
         <li>
@@ -102,9 +103,9 @@ function TriageStory({ t }: { t: NonNullable<PatientDetail['triage']> }) {
         <li>
           <strong>Level {t.finalLevel} is in force</strong>
           <span className="sub">
-            {t.answer === 'accepted' ? 'The warning was accepted.' : t.answer === 'rejected' ? 'The warning was turned down.'
+            {t.answer === 'accepted' ? `${chooser(t.finalBy)} accepted the warning.` : t.answer === 'rejected' ? `${chooser(t.finalBy)} turned the warning down.`
               : t.answer === 'unanswered' ? 'Nobody answered the warning in time.' : 'There was nothing to answer.'}
-            {t.reason && ` Reason: “${t.reason}”.`}{t.senior && ' A senior nurse or doctor agreed.'}
+            {t.reason && ` Reason: “${t.reason}”.`}{t.senior && t.finalBy !== 'clinical_lead' && ' A senior nurse or doctor agreed.'}
           </span>
         </li>
         {t.truth && (
@@ -175,7 +176,7 @@ function Detail({ p }: { p: PatientDetail }) {
                 <strong>{s.bedCode}</strong>, {DEPT_NAMES[s.dept]}
                 <span className="sub">{fmtDateTime(s.from)} to {s.to ? fmtDateTime(s.to) : 'now'}</span>
                 {s.transfer ? (
-                  <span className="sub">Moved by the bed manager. Reason: {s.reason ?? 'none recorded'}</span>
+                  <span className="sub">Moved by hand. Reason: {s.reason ?? 'none recorded'}</span>
                 ) : (
                   <>
                     <span className="sub">{s.waitMin === null ? '' : `Waited ${fmtMin(s.waitMin)}. `}{methodName(s.method)}.</span>

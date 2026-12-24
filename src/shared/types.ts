@@ -209,12 +209,23 @@ export interface TriagePatient {
   vitals: { resp: number | null; spo2: number | null; sbp: number | null; pulse: number | null; temp: number | null; pain: number | null };
   conditions: number;
   nurseLevel: Acuity | null;
+  /** Who chose that level; null until somebody has. */
+  nurseBy: string | null;
   warning: Reading | null;
   alarm: string[] | null;
 }
 export interface TriageDesk {
   mode: TriageConfig['mode']; ai: AiAuthority;
   queue: TriagePatient[];
+  /** The last 8 finished triages, newest first. */
+  latest: TriageLine[];
+}
+/** One finished triage in short, without what became of the patient. */
+export interface TriageLine {
+  caseId: number; code: string; at: string; nurseLevel: Acuity; nurseBy: string;
+  /** null: the AI was off or silent. `level` only when it argued or agreed. */
+  ai: { state: Reading['state']; level: Acuity | null } | null;
+  answer: TriageAnswer | null; finalLevel: Acuity; finalBy: string;
 }
 /** After the final decision: what the real nurse chose, and what became of the real patient. */
 export interface TriageTruth { nurseLevel: Acuity | null; outcome: TriageCase['outcome']; critical: boolean }
@@ -488,6 +499,35 @@ export interface QualityReport {
   chart: { label: string; value: number; outOfControl: boolean }[];
   centre: number; ucl: number; lcl: number;
   pareto: { cause: string; count: number; cumulative: number }[];
+}
+
+/** First inpatient bed of the patients triaged in the last 28 full days and today. */
+export interface TriagePaths {
+  /** All finished triages in the window. */
+  patients: number;
+  /** Left the emergency department without an inpatient bed. */
+  notAdmitted: { patients: number; urgent: number; raised: number };
+  /** Still in the emergency department, whether or not they will need a bed. */
+  inEd: number;
+  /** By department of the first inpatient bed, most patients first. urgent: final level 1 or 2. raised: a warning of the AI was accepted. */
+  rows: { dept: DeptCode; patients: number; urgent: number; raised: number }[];
+}
+export interface TriageSide {
+  /** Critical patients at level 3 to 5, and others at level 1 or 2. */
+  missed: number; overcalled: number;
+  /** Missed per million critical patients, and over-called per million others, each with its sigma level. */
+  missedDpmo: number; missedSigma: number; overcalledDpmo: number; overcalledSigma: number;
+}
+/** What the AI did about a critical patient who was still overlooked. */
+export type OverlookedCause = 'ai_off' | 'quiet' | 'unsure' | 'unreadable' | 'rejected' | 'unanswered';
+export interface TriageQuality {
+  /** Finished triages of patients with a real nurse level who were not dead on arrival: the last 28 full days and today. */
+  patients: number; critical: number;
+  nurse: TriageSide; final: TriageSide;
+  /** Share (0 to 1) of these triages a day whose final level was wrong in either way. Full days only. */
+  chart: { label: string; value: number; outOfControl: boolean }[];
+  centre: number; ucl: number; lcl: number;
+  pareto: { cause: OverlookedCause; count: number; cumulative: number }[];
 }
 
 export interface AuditRow { id: number; at: string; actor: string; action: string; entity: string; detail: string }

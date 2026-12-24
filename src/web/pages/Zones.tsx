@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { buildHospital } from '../../core/building';
 import { zoneReport } from '../../core/zones';
-import type { DeptCode, HospitalResponse, LiveState, RiskFactor, ZoneReport, ZoneRow } from '../../shared/types';
+import type { DeptCode, HospitalResponse, LiveState, RiskFactor, TriagePaths, ZoneReport, ZoneRow } from '../../shared/types';
 import { Donut } from '../charts';
 import { DEPT_NAMES, fmtNum, fmtPct } from '../format';
 import { useLive } from '../live';
@@ -14,6 +14,8 @@ import { Button, Icon, Page, Panel, Table, ZoneBadge } from '../ui';
 import { useApi } from '../useApi';
 import { ZonePlan } from './analysis/ZonePlan';
 import { Status } from './analysis/parts';
+import { COLUMNS_NOTE, inEdSentence, patientsByZone } from './analysis/triage';
+import type { ZoneGroup } from './analysis/triage';
 import { plural } from './core/helpers';
 import { Disconnected } from './core/parts';
 import './zones.css';
@@ -83,6 +85,40 @@ function Way() {
     </li>
   );
   return <ol className="zone-way">{zone('green')}{passage('Screening point')}{zone('yellow')}{passage('Anteroom')}{zone('red')}</ol>;
+}
+
+/** Where the triage room is, and into which zones the triaged patients went. */
+function TriageZones({ report, hospital, live }: { report: ZoneReport; hospital: HospitalResponse | null; live: LiveState | null }) {
+  const paths = useApi<TriagePaths>('/api/analytics/triage-paths', 30_000);
+  const room = hospital?.model.rooms.find((r) => r.type === 'triage');
+  const now = hospital && room ? roomsNow(hospital, live).get(room.id) : undefined;
+
+  return (
+    <Panel title="AI triage and the zones" note="The patients triaged in the last 28 full virtual days and today." tag="generated">
+      {room && now && <p>The triage room is {room.code}, in {DEPT_NAMES[room.dept]}. It is now in this zone: <ZoneBadge zone={now.zone} /></p>}
+      <Status {...paths} />
+      {paths.data && (paths.data.patients === 0 ? <p className="empty">No triage has been finished yet.</p> : (
+        <>
+          <Table
+            caption="Zone of the department where each patient went: the first inpatient bed, or the emergency department only"
+            columns={[
+              { key: 'zone', label: 'Zone', render: (g: ZoneGroup) => <ZoneBadge zone={g.zone} /> },
+              { key: 'where', label: 'Departments', render: (g) => g.where },
+              { key: 'patients', label: 'Patients', num: true, render: (g) => fmtNum(g.patients) },
+              { key: 'urgent', label: 'Level 1 or 2', num: true, render: (g) => fmtNum(g.urgent) },
+              { key: 'raised', label: 'Raised by the AI', num: true, render: (g) => fmtNum(g.raised) },
+            ]}
+            rows={patientsByZone(paths.data, report.rows)}
+            keyOf={(g) => g.key}
+            empty="No triaged patient has left the emergency department yet."
+          />
+          <p className="note">{COLUMNS_NOTE}</p>
+          <p>{inEdSentence(paths.data.inEd)}</p>
+        </>
+      ))}
+      <p>The AI changes who goes first, not which zone a room is in, and it does not decide about isolation.</p>
+    </Panel>
+  );
 }
 
 function flipText(row: ZoneRow): string {
@@ -230,6 +266,8 @@ export default function Zones() {
             <Panel title="From green to red" note="What each zone asks for, in the order one passes through them. A department’s total score puts it in a zone.">
               <Way />
             </Panel>
+
+            <TriageZones report={report} hospital={hospital} live={live} />
 
             <Scores report={sorted} />
 

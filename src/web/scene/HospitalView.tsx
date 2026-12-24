@@ -6,7 +6,7 @@ import type { Acuity, DeptCode, EquipmentRow, HospitalResponse, LiveState, Paged
 import { ACUITY_NAMES, BED_STATUS, DEPT_NAMES, fmtMin, fmtNum } from '../format';
 import { useLive } from '../live';
 import { Link, useRoute } from '../router';
-import { useRole } from '../role';
+import { runsTriage, useRole } from '../role';
 import { useApi } from '../useApi';
 import { Button, Segmented } from '../ui';
 import { Icon } from '../ui/icons';
@@ -25,6 +25,8 @@ import type { ZoneKey } from './zoneFacts';
 import { declutter, floorCount } from './geometry';
 import type { PinBox } from './geometry';
 import { SidePanel } from './SidePanel';
+import { deskBadge, firstTab } from './TriagePanel';
+import type { OpsTab } from './TriagePanel';
 import type { Selection } from './SidePanel';
 import './scene.css';
 
@@ -164,7 +166,13 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
   const dragged = useRef<number | null>(null);
   const confirmRef = useRef<HTMLFormElement>(null);
   const label = useRef<HTMLSpanElement>(null);
-  const manager = isManager(useRole().role);
+  const { role } = useRole();
+  const manager = isManager(role);
+  /** The tab of Operations, kept while the panel is closed. */
+  const [pickedTab, setPickedTab] = useState<OpsTab | null>(null);
+  const opsTab = pickedTab ?? firstTab(role);
+  /** How often the triage desk was asked for, so that the focus goes to the panel each time. */
+  const [deskAsked, setDeskAsked] = useState(0);
   // The list is also needed while a waiting patient is moved, to notice that the suggestion changed.
   const [watching, setWatching] = useState(false);
   const { requests, requestsError, equipment, patients } = useModeData(mode, tool === 'queue' || watching);
@@ -445,6 +453,11 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
   useEffect(() => {
     if (spoken) setAnnouncement(spoken);
   }, [spoken]);
+  // Said here and not in Operations, where it would be said again each time the tab is shown.
+  const silenced = live?.triage?.silencedByWatch;
+  useEffect(() => {
+    if (silenced) setAnnouncement(`The watch has silenced the AI. ${silenced}.`);
+  }, [silenced]);
 
   const { cancel, forget } = moves;
   // A viewer cannot move anybody, and a view that is gone has no beds to choose from.
@@ -488,6 +501,22 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
     }
   };
 
+  /** Once, when the desk is opened or taken; nothing that happens at the desk moves the camera. */
+  const flyToDesk = useCallback(() => {
+    const room = hospital?.model.rooms.find((r) => r.type === 'triage');
+    if (!room) return;
+    fitAroundPanel(true);
+    scene.current?.focusRoom(room.id);
+  }, [hospital, fitAroundPanel]);
+  const openTriage = () => {
+    cancel();
+    setSelection(null);
+    setTool('operations');
+    setPickedTab('triage');
+    setDeskAsked((n) => n + 1);
+    flyToDesk();
+  };
+
   const chooseFloor = useCallback((next: number | null) => {
     setSelection(null);
     scene.current?.setFloor(next);
@@ -500,6 +529,14 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
       const typing = (e.target as HTMLElement).closest?.('input, select, textarea');
       // Escape also leaves the reason box of a move; every other key stays with the field.
       if (e.ctrlKey || e.metaKey || e.altKey || (typing && e.key !== 'Escape')) return;
+      // In Operations, Escape only leaves a field: the panel and what was entered stay.
+      const field = e.key === 'Escape' ? (e.target as HTMLElement).closest?.('.hv-ops :is(input, select, textarea)') : null;
+      if (field) {
+        field.closest<HTMLElement>('.hv-ops')?.focus({ preventScroll: true });
+        return;
+      }
+      // Home on a tab goes to the first tab, not to the whole building.
+      if (e.key === 'Home' && e.defaultPrevented) return;
       // Enter and Space on a button are its click, which the button handles itself.
       if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement).closest?.('button, a, summary')) return;
       if (tour !== null) {
@@ -565,6 +602,8 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
   };
   const raised = live?.triage?.raised.length ?? 0;
   const atDesk = live?.triage?.mode === 'manual' && !live.ended ? live.ed.atTriage ?? 0 : 0;
+  const badge = deskBadge(live?.triage?.mode, atDesk, role);
+  const deskShown = tool === 'operations' && opsTab === 'triage' && !moving;
   const counts = hospital && moves.options && moves.options.kind !== 'none' ? floorCounts(moves.options, hospital.model, floors) : null;
 
   if (trouble) {
@@ -716,7 +755,7 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
               </Button>
               <Segmented<Mode> label="Colour the hospital by" value={mode} options={MODES} onChange={(m) => setMode(m)} />
               <Button onClick={() => chooseFloor(null)}><Icon name="building" />Home</Button>
-              <Button aria-pressed={tool === 'operations'} onClick={() => showTool('operations')}><Icon name="simulation" />Operations</Button>
+              <Button aria-pressed={tool === 'operations'} onClick={() => showTool('operations')}><Icon name="simulation" />Operations {badge !== null && <><b>{badge}</b><span className="sr-only"> at the triage desk</span></>}</Button>
               <Button
                 onClick={() => {
                   setSelection(null);
@@ -743,10 +782,10 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
             </div>
           )}
 
-          {tour === null && atDesk > 0 && (
+          {tour === null && atDesk > 0 && !deskShown && (
             <div className="hv-ended" data-obstacle>
-              <p>{atDesk === 1 ? 'A patient is' : `${atDesk} patients are`} at your triage desk.{live?.triage?.holding ? ' The clock waits for you.' : ''}</p>
-              <Link className="btn btn-primary" to="/triage">Open the triage desk</Link>
+              <p>{atDesk === 1 ? 'A patient is' : `${atDesk} patients are`} at {runsTriage(role) ? 'your' : 'the'} triage desk.{live?.triage?.holding ? ` The clock waits for ${runsTriage(role) ? 'you' : 'a decision'}.` : ''}</p>
+              {runsTriage(role) && <Button kind="primary" onClick={openTriage}>Open the triage desk</Button>}
             </div>
           )}
 
@@ -761,7 +800,12 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
                 onMove={startMove}
                 onClose={() => setTool(null)}
               />
-            ) : tool === 'operations' ? <OperationsPanel living={living} onLiving={showLiving} onClose={() => setTool(null)} />
+            ) : tool === 'operations' ? (
+              <OperationsPanel
+                living={living} onLiving={showLiving} onClose={() => setTool(null)}
+                tab={opsTab} onTab={setPickedTab} onTake={flyToDesk} focusKey={`operations ${deskAsked}`}
+              />
+            )
               : selection && (
                 <SidePanel
                   selection={selection}
@@ -770,6 +814,7 @@ export default function HospitalView({ debug }: { debug?: SceneDebug } = {}) {
                   onSelect={open}
                   onClose={() => setSelection(null)}
                   move={{ allowed: manager, hint: VIEWER_HINT, start: startMove }}
+                  onTriage={runsTriage(role) ? openTriage : undefined}
                 />
               )}
 

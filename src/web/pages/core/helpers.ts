@@ -271,7 +271,7 @@ export const STATUS_TONES: Record<PatientSummary['status'], 'good' | 'warning' |
 
 /** How a bed was chosen for a stay. */
 export function methodName(method: string): string {
-  if (method === 'manual') return 'Chosen by the bed manager';
+  if (method === 'manual') return 'Chosen by hand';
   if (method === 'arrival') return 'Placed in an emergency bay on arrival';
   return method in POLICY_NAMES ? POLICY_NAMES[method as keyof typeof POLICY_NAMES] : method;
 }

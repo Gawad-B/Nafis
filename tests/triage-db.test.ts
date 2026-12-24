@@ -36,8 +36,9 @@ const quiet = raw.findIndex((v, i) => adult(i) && v.triage === 4 && !isCritical(
 
 const model = tinyModel([{ dept: 'ER', type: 'bay', beds: 4 }, { dept: 'MED', type: 'ward', beds: 2 }]);
 const S = LIVE_START_MIN;
-/** [source row, minutes after the live start] of visits 1 to 6. The first two are over before a person takes the desk. */
-const SOURCE = [[overlooked, -300], [quiet, -290], [overlooked, 1], [quiet, 2], [overlooked, 3], [overlooked, 4]];
+/** [source row, minutes after the live start] of visits 1 to 10. The first two are over before a person takes the desk. */
+const SOURCE = [[overlooked, -300], [quiet, -290], [overlooked, 1], [quiet, 2], [overlooked, 3], [overlooked, 4], [quiet, 5],
+  [overlooked, 400], [overlooked, 401], [overlooked, 402]];
 
 describe.skipIf(!ready)('triage in the running hospital', () => {
   let client: PoolClient;
@@ -139,11 +140,52 @@ describe.skipIf(!ready)('triage in the running hospital', () => {
     expect((await post('bed_manager', '/api/triage/desk', { mode: 'manual' })).status).toBe(403);
     expect((await post('triage_nurse', '/api/ai/authority', { to: 1, reason: 'less noise' })).status).toBe(403);
     expect((await post('triage_nurse', '/api/ai/settings', { accept: 1 })).status).toBe(403);
-    expect((await post('clinical_lead', '/api/triage/3/level', { level: 3 })).status).toBe(403);
+    // The lead may sit at the desk too. This patient has not arrived yet, so there is nobody to judge.
+    expect((await post('clinical_lead', '/api/triage/3/level', { level: 3 })).status).toBe(404);
+    expect((await post('clinical_lead', '/api/triage/desk', { mode: 'manual' })).status).toBe(200);
+    expect((await rows(`SELECT actor FROM ops.audit_log WHERE action = 'set_triage'`)).at(-1)).toEqual({ actor: 'clinical_lead' });
     expect((await post('viewer', '/api/clock', { running: false })).status).toBe(403);
     expect((await post('triage_nurse', '/api/clock', { mode: 'manual' })).status).toBe(403);
     expect((await post('triage_nurse', '/api/clock', { running: false })).status).toBe(200);
     expect((await post('triage_nurse', '/api/triage/desk', { mode: 'manual' })).body.triage).toMatchObject({ mode: 'manual', ai: 2, hold: true, holding: false });
+  });
+
+  it('refuses a viewer everything, and names who may', async () => {
+    const writes = ['/api/clock', '/api/reset', '/api/requests/1/decision', '/api/patients/1/transfer', '/api/experiments',
+      '/api/triage/desk', '/api/triage/3/level', '/api/triage/3/answer', '/api/ai/authority', '/api/ai/settings', '/api/ai/studies',
+      '/api/practice/approval'];
+    for (const role of ['viewer', '', 'porter']) {
+      for (const url of writes) expect((await post(role, url, {})).status, `${role} ${url}`).toBe(403);
+    }
+    expect((await post('viewer', '/api/reset', {})).body.error).toBe('Only the bed manager or the clinical lead can do this.');
+    expect((await post('viewer', '/api/clock', {})).body.error).toBe('Only the triage nurse, the bed manager or the clinical lead can do this.');
+    expect((await post('viewer', '/api/ai/authority', {})).body.error).toBe('Only the clinical lead can do this.');
+  });
+
+  it('gives every write route to its roles and to nobody else', async () => {
+    const all = ['viewer', 'triage_nurse', 'bed_manager', 'clinical_lead'];
+    const [desk, beds, lead] = [['triage_nurse', 'clinical_lead'], ['bed_manager', 'clinical_lead'], ['clinical_lead']];
+    const table: [string, string[]][] = [
+      ['/api/clock', ['triage_nurse', 'bed_manager', 'clinical_lead']],
+      ['/api/reset', beds], ['/api/requests/1/decision', beds], ['/api/patients/1/transfer', beds], ['/api/experiments', beds],
+      ['/api/triage/desk', desk], ['/api/triage/3/level', desk], ['/api/triage/3/answer', desk],
+      ['/api/ai/authority', lead], ['/api/ai/settings', lead], ['/api/ai/studies', lead], ['/api/practice/approval', lead],
+      // These change nothing in the hospital.
+      ['/api/layout/optimise', all], ['/api/practice', all], ['/api/practice/x/level', all], ['/api/practice/x/withdraw', all],
+    ];
+    // A new write route has to be added here.
+    expect(app.printRoutes({ commonPrefix: false }).match(/\bPOST\b/g)).toHaveLength(table.length);
+    // No route knows this key, so whoever may pass is told that the request is wrong, and nothing changes.
+    const answers: Record<string, string[]> = {};
+    for (const [url] of table) {
+      answers[url] = [];
+      for (const role of all) if ((await post(role, url, { nonsense: true })).status !== 403) answers[url].push(role);
+    }
+    expect(answers).toEqual(Object.fromEntries(table));
+    // The clock is for everybody at work, how beds are given out is not.
+    for (const role of all) {
+      expect((await post(role, '/api/clock', { policy: 'priority' })).status, role).toBe(beds.includes(role) ? 200 : 403);
+    }
   });
 
   it('lets the clock wait while a patient is at a desk with a person, if they want that', async () => {
@@ -163,7 +205,7 @@ describe.skipIf(!ready)('triage in the running hospital', () => {
     await hospital.clock({ running: false });
     const desk = await get<TriageDesk>('/api/triage');
     expect(desk.queue.map((p) => [p.caseId, p.code, p.nurseLevel, p.warning, p.alarm]))
-      .toEqual([3, 4, 5, 6].map((id) => [id, `P-0000${id}`, null, null, null]));
+      .toEqual([3, 4, 5, 6, 7].map((id) => [id, `P-0000${id}`, null, null, null]));
     expect(desk.queue[0].complaints.length).toBeGreaterThan(0);
     // Not in any other answer either.
     const everywhere = [desk, await get('/api/live'), await get('/api/patients/3')].map((x) => JSON.stringify(x)).join();
@@ -199,19 +241,46 @@ describe.skipIf(!ready)('triage in the running hospital', () => {
       .toMatchObject({ status: 200, body: { done: true, note: { finalLevel: 4, answer: 'rejected', senior: true } } });
   });
 
+  it('takes the clinical lead as the senior, and writes the lead down', async () => {
+    expect(await post('clinical_lead', '/api/triage/6/level', { level: 4 })).toMatchObject({ body: { done: false, warning: { level: 2 } } });
+    const no = { accept: false, reason: 'known condition' };
+    expect((await post('triage_nurse', '/api/triage/6/answer', no)).body.error).toMatch(/senior/);
+    // Whoever answers can see that somebody else chose.
+    expect((await get<TriageDesk>('/api/triage')).queue.map((p) => [p.caseId, p.nurseBy])).toEqual([[6, 'clinical_lead'], [7, null]]);
+    expect(await post('clinical_lead', '/api/triage/6/answer', no))
+      .toMatchObject({ status: 200, body: { done: true, note: { finalLevel: 4, answer: 'rejected', senior: true } } });
+    expect(await rows('SELECT senior, nurse_by, final_by FROM ops.triage WHERE visit_id = 6'))
+      .toEqual([{ senior: true, nurse_by: 'clinical_lead', final_by: 'clinical_lead' }]);
+    // The log names no second person, because there was none.
+    expect(await rows(`SELECT actor, detail FROM ops.audit_log WHERE action = 'triage' AND entity_id = 6`))
+      .toEqual([{ actor: 'clinical_lead', detail: expect.stringMatching(/turned down by the clinical lead\. Reason: known condition$/) }]);
+  });
+
   it('gives authority back one step at a time, with a reason, and writes it down', async () => {
     expect((await post('clinical_lead', '/api/ai/authority', { to: 0, reason: '' })).status).toBe(400);
     expect((await post('clinical_lead', '/api/ai/authority', { to: 0, reason: 'maintenance' })).body.triage.ai).toBe(0);
     expect((await post('clinical_lead', '/api/ai/authority', { to: 2, reason: 'ready' })).status).toBe(409);
     // Without the AI there is nothing to answer.
-    expect(await post('triage_nurse', '/api/triage/6/level', { level: 3 })).toMatchObject({ body: { done: true, note: { ai: null, finalLevel: 3 } } });
+    expect(await post('triage_nurse', '/api/triage/7/level', { level: 3 })).toMatchObject({ body: { done: true, note: { ai: null, finalLevel: 3 } } });
     for (const to of [1, 2]) expect((await post('clinical_lead', '/api/ai/authority', { to, reason: 'ready' })).status).toBe(200);
     const record = await get<TriageRecord>('/api/ai');
     expect(record.changes[0]).toMatchObject({ actor: 'clinical_lead', detail: 'AI authority: silent -> second reading. Reason: ready' });
     // Visits 1, 3, 5 and 6 are the overlooked patient. Visit 3 was raised; visit 1 went to the duty nurse.
-    expect(record.nurse).toEqual({ patients: 6, critical: 4, missed: 4, overcalled: 0 });
-    expect(record.warnings).toMatchObject({ shown: 3, unanswered: 0 });
+    expect(record.nurse).toEqual({ patients: 7, critical: 4, missed: 4, overcalled: 0 });
+    expect(record.warnings).toMatchObject({ shown: 4, unanswered: 0 });
     expect(record.final.missed).toBe(4 - record.warnings.accepted);
+  });
+
+  it('lists the finished triages, newest first and without what became of the patients', async () => {
+    const { latest, queue } = await get<TriageDesk>('/api/triage');
+    expect(queue).toEqual([]);
+    expect(latest.map((t) => t.caseId)).toEqual([7, 6, 5, 4, 3, 2, 1]);
+    expect(latest[0]).toMatchObject({ code: 'P-00007', nurseLevel: 3, ai: null, answer: null, finalLevel: 3 });
+    expect(latest[1]).toEqual({
+      caseId: 6, code: 'P-00006', at: expect.any(String), nurseLevel: 4, nurseBy: 'clinical_lead',
+      ai: { state: 'warning', level: 2 }, answer: 'rejected', finalLevel: 4, finalBy: 'clinical_lead',
+    });
+    expect(JSON.stringify(latest)).not.toMatch(/"risk"|"critical"|"outcome"|"truth"/);
   });
 
   it('refuses in the database what the desk does not allow', async () => {
@@ -220,7 +289,7 @@ describe.skipIf(!ready)('triage in the running hospital', () => {
     expect(await set('final_level = 2')).toMatch(/triage_level_changes_only_by_acceptance/);
     expect(await set(`reason = ' '`)).toMatch(/triage_rejection_needs_reason/);
     expect(await set(`final_by = 'ai'`)).toMatch(/triage_a_person_decides/);
-    expect(await set(`answer = 'unanswered'`, 6)).toMatch(/triage_answer_needs_warning/);
+    expect(await set(`answer = 'unanswered'`, 7)).toMatch(/triage_answer_needs_warning/);
   });
 
   it('notices every change of the log, wherever it is', async () => {
@@ -248,5 +317,54 @@ describe.skipIf(!ready)('triage in the running hospital', () => {
     const again = await loadLive(store);
     // Whether the clock waits is the only thing not kept: after a start it waits.
     expect(again.state()).toMatchObject({ triage: { ...hospital.state().triage, hold: true }, beds: hospital.state().beds });
+  });
+
+  /** Runs the clock until this patient is at the desk, where it waits. */
+  const nextAtDesk = async (id: number) => {
+    await hospital.clock({ running: true, speed: 60 });
+    for (let i = 0; i < 20 && hospital.state().ed.atTriage === 0; i++) await hospital.tick();
+    expect((await get<TriageDesk>('/api/triage')).queue.map((p) => p.caseId)).toEqual([id]);
+  };
+
+  it.each([[8, 1], [9, 0]])('leaves the warning of patient %i open when the AI is set to %i, and takes the answer', async (id, to) => {
+    await post('triage_nurse', '/api/triage/desk', { mode: 'manual', hold: true });
+    await nextAtDesk(id);
+    const level = id === 8 ? 4 : 3;
+    expect(await post('clinical_lead', `/api/triage/${id}/level`, { level })).toMatchObject({ body: { done: false } });
+    expect((await post('clinical_lead', '/api/ai/authority', { to, reason: 'maintenance' })).status).toBe(200);
+    expect((await get<TriageDesk>('/api/triage')).queue).toMatchObject([{ caseId: id, nurseLevel: level, warning: { level: 2 } }]);
+    const answer = id === 8 ? { accept: true } : { accept: false, reason: 'known condition' };
+    const stored = () => rows(`SELECT ai_shown, answer, senior, final_level FROM ops.triage WHERE visit_id = ${id}`);
+    const expected = [
+      id === 8 ? { ai_shown: true, answer: 'accepted', senior: false, final_level: 2 }
+        // One level apart: nobody had to be the senior, not even the lead.
+        : { ai_shown: true, answer: 'rejected', senior: false, final_level: 3 },
+    ];
+    // A server that is started now loads the open warning, and can take the answer too.
+    await client.query('SAVEPOINT restarted');
+    const again = await loadLive(store);
+    expect(await again.triageQueue()).toMatchObject([{ caseId: id, nurseLevel: level, warning: { level: 2 } }]);
+    expect(await again.answerWarning(id, answer, 'clinical_lead')).toMatchObject({ done: true, note: { ai: { level: 2, shown: true } } });
+    expect(await stored()).toEqual(expected);
+    await client.query('ROLLBACK TO restarted');
+    expect(await post('clinical_lead', `/api/triage/${id}/answer`, answer))
+      .toMatchObject({ status: 200, body: { done: true, note: { ai: { level: 2, shown: true } } } });
+    expect(hospital.state()).toMatchObject({ running: true, ed: { atTriage: 0 } });
+    expect(await stored()).toEqual(expected);
+    for (let step = to + 1; step <= 2; step++) await post('clinical_lead', '/api/ai/authority', { to: step, reason: 'ready' });
+  });
+
+  it('keeps what a silent AI read to itself, also later', async () => {
+    await nextAtDesk(10);
+    await post('clinical_lead', '/api/ai/authority', { to: 1, reason: 'silent trial' });
+    expect(await post('triage_nurse', '/api/triage/10/level', { level: 4 })).toMatchObject({ body: { done: true, note: { ai: null, finalLevel: 4 } } });
+    expect(await rows('SELECT ai_state, ai_shown FROM ops.triage WHERE visit_id = 10')).toEqual([{ ai_state: 'warning', ai_shown: false }]);
+    const stays = async () => {
+      expect((await get<TriageDesk>('/api/triage')).latest[0]).toMatchObject({ caseId: 10, ai: null, answer: null });
+      expect((await get<{ triage: object }>('/api/patients/10')).triage).toMatchObject({ ai: null, answer: null });
+    };
+    await stays();
+    await post('clinical_lead', '/api/ai/authority', { to: 2, reason: 'ready' });
+    await stays();
   });
 });

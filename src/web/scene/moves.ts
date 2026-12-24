@@ -193,7 +193,7 @@ export function moveRequest(options: MoveOptions, bedId: number, reason: string)
 
 /** What to tell the person when the server says no (or does not answer). */
 export function refusalWords(status: number, message: string, reasons?: BlockReason[]): string {
-  if (status === 403) return 'Only the bed manager can move patients. Switch the demo role at the top to Bed manager.';
+  if (status === 403) return 'Only the bed manager or the clinical lead can move patients. Switch the demo role at the top to Bed manager or Clinical lead.';
   const why = reasons?.length ? ` ${whyNot(reasons)}` : '';
   // Without an answer (0) or after a fault in the server nobody knows whether the move was saved.
   const known = status !== 0 && status < 500;

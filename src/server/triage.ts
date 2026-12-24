@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'pg';
 import { WATCH, WATCH_LIMIT } from '../core/triage/desk';
 import type {
-  AiSettingsBody, AnswerBody, AuthorityBody, DeskBody, LevelBody, LogCheck, PatientDetail, Tally, TriageDesk, TriageRecord,
+  Acuity, AiSettingsBody, AnswerBody, AuthorityBody, DeskBody, LevelBody, LogCheck, PatientDetail, Tally, TriageDesk, TriageLine, TriageRecord,
 } from '../shared/types';
 import { idParams, integer, object } from './http';
 import type { LiveHospital } from './live-hospital';
@@ -23,6 +23,24 @@ const deskBody = object({ mode: { type: 'string', enum: ['auto', 'manual'] }, ho
 
 /** Points on the chart of the watch. */
 const CHART_POINTS = 400;
+
+/** Finished triages shown under the desk. */
+const LATEST = 8;
+
+/** The last finished triages, newest first: what was said and decided, never the outcome, the risk or the truth. */
+async function latestTriages(db: Db): Promise<TriageLine[]> {
+  type Row = Omit<TriageLine, 'ai'> & { aiState: NonNullable<TriageLine['ai']>['state'] | null; aiLevel: Acuity | null; aiShown: boolean };
+  const { rows } = await db.query<Row>(
+    `SELECT t.visit_id AS "caseId", p.code, t.final_at AS at, t.nurse_level AS "nurseLevel", t.nurse_by AS "nurseBy",
+            t.ai_state AS "aiState", t.ai_level AS "aiLevel", t.ai_shown AS "aiShown", t.answer,
+            t.final_level AS "finalLevel", t.final_by AS "finalBy"
+     FROM ops.triage t JOIN ops.ed_visit v ON v.id = t.visit_id JOIN ops.patient p ON p.id = v.patient_id
+     ORDER BY t.final_at DESC, t.visit_id DESC LIMIT ${LATEST}`,
+  );
+  return rows.map(({ aiState, aiLevel, aiShown, ...line }) => ({
+    ...line, ai: aiState === null || !aiShown ? null : { state: aiState, level: aiLevel },
+  }));
+}
 
 /** One patient's triage with what really happened; null while the level is not final. */
 export async function triageOf(db: Db, hospital: LiveHospital, id: number): Promise<PatientDetail['triage'] | null> {
@@ -98,19 +116,19 @@ export function triageRoutes(app: FastifyInstance, hospital: LiveHospital, db: D
     );
     const codes = new Map(rows.map((r) => [r.id, r.code]));
     const { mode, ai } = hospital.state().triage ?? { mode: 'auto', ai: 0 };
-    return { mode, ai, queue: waiting.map((w) => ({ ...w, code: codes.get(w.caseId)! })) };
+    return { mode, ai, queue: waiting.map((w) => ({ ...w, code: codes.get(w.caseId)! })), latest: await latestTriages(db) };
   });
 
   app.post<{ Params: { id: number }; Body: LevelBody }>(
     '/api/triage/:id/level', { onRequest: only('triage_nurse'), schema: { params: idParams, body: levelBody } },
-    (request) => hospital.commitLevel(request.params.id, request.body, runOf(request)),
+    (request) => hospital.commitLevel(request.params.id, request.body, roleOf(request), runOf(request)),
   );
   app.post<{ Params: { id: number }; Body: AnswerBody }>(
     '/api/triage/:id/answer', { onRequest: only('triage_nurse'), schema: { params: idParams, body: answerBody } },
-    (request) => hospital.answerWarning(request.params.id, request.body, runOf(request)),
+    (request) => hospital.answerWarning(request.params.id, request.body, roleOf(request), runOf(request)),
   );
   app.post<{ Body: DeskBody }>(
-    '/api/triage/desk', { onRequest: only('triage_nurse', 'clinical_lead'), schema: { body: deskBody } },
+    '/api/triage/desk', { onRequest: only('triage_nurse'), schema: { body: deskBody } },
     (request) => hospital.setDesk(request.body, roleOf(request), runOf(request)),
   );
 

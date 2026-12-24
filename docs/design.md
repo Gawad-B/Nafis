@@ -6,7 +6,7 @@ BIF 412 final project, Idea 1. The triage desk and its AI (Idea 3) were added la
 
 A working prototype for one **virtual** 139-bed adult hospital ("Meridian Teaching Hospital", fictional).
 Real patients flow through it on a virtual clock. The system suggests a bed for each patient who needs
-one, a bed manager accepts or overrides, and everything is visible in a live 3D building and in normal
+one, a bed manager or the clinical lead accepts or overrides, and everything is visible in a live 3D building and in normal
 dashboards. A simulation compares three bed-assignment methods on identical patients.
 
 | The brief asks for | Where it is |
@@ -33,7 +33,7 @@ calendar dates, department risk scores and flows, cleaning time (60 min).
 and stay length by hot-deck imputation (always flagged in an `*_imputed` column).
 
 Limits that must be stated wherever results are shown: the visits come from many US hospitals, so this is a
-virtual hospital; only patients admitted through the emergency department exist; patients under 16 are left out;
+virtual hospital; every patient comes through the emergency department, with no planned admissions; patients under 16 are left out;
 the simulation shows how the software behaves, not a clinical benefit.
 
 CDC terms: statistical analysis only, no attempt to identify anyone. No names are invented for patients
@@ -100,7 +100,7 @@ Air pressure: `aiir` negative, `theatre` positive, everything else neutral.
 **Hard rules** (never broken, by any method and by a human override too):
 1. bed is `available`;
 2. unit is allowed: ICU: ICU. PSY: PSY. SDU: SDU, ICU, ISO. MED: MED, SDU, SUR, ISO. SUR: SUR, MED, SDU, ISO. ISO: ISO, ICU.
-   No method moves a patient who already holds an inpatient bed within the same department. Only the bed manager may, as a transfer;
+   No method moves a patient who already holds an inpatient bed within the same department. Only the bed manager or the clinical lead may, as a transfer;
 3. airborne needs `aiir`; contact needs a single-bed room;
 4. a shared room holds one sex at a time;
 5. nurse capacity: occupied beds in the department after the move <= nurses on shift x ratio.
@@ -123,9 +123,10 @@ holds an ICU bed someone else is waiting for, else .5 for airborne isolation, el
 **Bed cost** (points): off-unit 30; scarce `aiir` used without need 25; single room used without need 8; distance from the
 patient's current department, 0.1 per metre. Leaving a patient waiting costs `20 + score` points in the optimiser.
 
-**Autonomy level 2** (course: "act with approval"). In manual mode the system proposes and explains, the bed manager accepts or
-overrides with a written reason. The bed manager can also **transfer** a settled patient to another bed, with a reason, under the same hard rules; the
+**Autonomy level 2** (course: "act with approval"). In manual mode the system proposes and explains, the bed manager or clinical lead accepts or
+overrides with a written reason. They can also **transfer** a settled patient to another bed, with a reason, under the same hard rules; the
 simulations never do this. All of this works in the dashboards' queue and in the 3D view (transfer: 3D view only). In auto mode suggestions are applied and logged as `system`.
+The 3D view's Operations panel also has the triage desk and the controls of its AI, with the same parts as the pages.
 Everything goes to `ops.audit_log`, and each row there is sealed with the one before it ([triage](triage.md), the log).
 
 ## 6. Engine
@@ -164,5 +165,5 @@ Layout: QAP over 12 slots, by swap local search, simulated annealing and genetic
 TypeScript everywhere, PostgreSQL 17 (its own private copy, or in Docker), Three.js. Added: React (dashboard screens), Fastify (API), Vite (build), `pg` (raw SQL,
 so queries stay visible), Vitest. No ORM and no chart library.
 
-Server binds to 127.0.0.1. The role switch (viewer / bed manager) is enforced on the server but is a demo
+Server binds to 127.0.0.1. The role switch (viewer / triage nurse / bed manager / clinical lead, who may do the work of both) is enforced on the server but is a demo
 switch, not a login; the interface says so.

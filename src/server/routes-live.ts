@@ -23,20 +23,21 @@ const decisionBody = object(
 );
 const transferBody = object({ bedId: integer(1), reason }, ['bedId', 'reason']);
 
-/** A demo role, not a login: it only stops a viewer from changing things by accident. */
-export async function bedManager(request: { headers: Record<string, unknown> }): Promise<void> {
-  if (request.headers['x-role'] !== 'bed_manager') throw new HttpError(403, 'Only the bed manager can do this.');
-}
-
 const ROLE_NAMES: Record<Role, string> = {
   viewer: 'viewer', triage_nurse: 'triage nurse', bed_manager: 'bed manager', clinical_lead: 'clinical lead',
 };
-/** Lets only these demo roles pass. */
-export const only = (...roles: Role[]) => async (request: { headers: Record<string, unknown> }): Promise<void> => {
-  if (!roles.some((r) => r === request.headers['x-role'])) {
-    throw new HttpError(403, `Only the ${roles.map((r) => ROLE_NAMES[r]).join(' or the ')} can do this.`);
-  }
+/** Lets these demo roles pass, and always the clinical lead, who is the senior of them all. */
+export const only = (...roles: Role[]) => {
+  const allowed = [...new Set<Role>([...roles, 'clinical_lead'])];
+  const names = allowed.map((r) => `the ${ROLE_NAMES[r]}`);
+  const last = names.pop();
+  const who = names.length === 0 ? last : `${names.join(', ')} or ${last}`;
+  return async (request: { headers: Record<string, unknown> }): Promise<void> => {
+    if (!allowed.some((r) => r === request.headers['x-role'])) throw new HttpError(403, `Only ${who} can do this.`);
+  };
 };
+/** A demo role, not a login: it only stops a viewer from changing things by accident. */
+export const bedManager = only('bed_manager');
 export const roleOf = ({ headers }: Pick<FastifyRequest, 'headers'>) => headers['x-role'] as Exclude<Role, 'viewer'>;
 
 /** The run of the hospital that the sender had on screen. Without it the present one is meant. */
@@ -54,9 +55,9 @@ export function liveRoutes(app: FastifyInstance, hospital: LiveHospital, db: Pic
 
   app.get('/api/live', async () => hospital.state());
 
-  // Everybody at work may stop the clock to think; how beds are given out is the bed manager's.
+  // Everybody at work may stop the clock to think; how beds are given out is for whoever runs the beds.
   app.post<{ Body: ClockBody }>(
-    '/api/clock', { onRequest: only('triage_nurse', 'bed_manager', 'clinical_lead'), schema: { body: clockBody } },
+    '/api/clock', { onRequest: only('triage_nurse', 'bed_manager'), schema: { body: clockBody } },
     async (request) => {
       if (request.body.mode !== undefined || request.body.policy !== undefined) await bedManager(request);
       return hospital.clock(request.body, runOf(request), roleOf(request));
@@ -66,7 +67,7 @@ export function liveRoutes(app: FastifyInstance, hospital: LiveHospital, db: Pic
   // Takes no body; the empty object that a JSON client may send is fine too.
   app.post<{ Body: unknown }>('/api/reset', { onRequest: bedManager }, async (request) => {
     if (JSON.stringify(request.body ?? {}) !== '{}') throw new HttpError(400, 'Starting again takes no settings.');
-    return hospital.reset(runOf(request));
+    return hospital.reset(runOf(request), roleOf(request));
   });
 
   app.get('/api/requests', async (): Promise<RequestView[]> => {
@@ -86,7 +87,7 @@ export function liveRoutes(app: FastifyInstance, hospital: LiveHospital, db: Pic
   app.post<{ Params: { id: number }; Body: DecisionBody }>(
     '/api/requests/:id/decision',
     { onRequest: bedManager, schema: { params: idParams, body: decisionBody } },
-    (request) => hospital.decide(request.params.id, request.body, runOf(request)),
+    (request) => hospital.decide(request.params.id, request.body, runOf(request), roleOf(request)),
   );
 
   app.get<{ Params: { id: number } }>(
@@ -103,7 +104,7 @@ export function liveRoutes(app: FastifyInstance, hospital: LiveHospital, db: Pic
   app.post<{ Params: { id: number }; Body: TransferBody }>(
     '/api/patients/:id/transfer',
     { onRequest: bedManager, schema: { params: idParams, body: transferBody } },
-    (request) => hospital.transfer(request.params.id, request.body, runOf(request)),
+    (request) => hospital.transfer(request.params.id, request.body, runOf(request), roleOf(request)),
   );
 
   stream(app, hospital);

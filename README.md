@@ -8,8 +8,8 @@ BIF 412, Management and Design of Healthcare Systems. Two final projects joined 
 - **Idea 3, Human–AI Collaboration**: the triage desk, the AI's second reading, the control over that AI, the practice experiment and the study of both ideas together.
 
 A virtual 139-bed hospital runs on a clock. Real, de-identified emergency visits flow through it. At the door a nurse gives each patient
-a triage level, the AI may argue for more urgency, and a person decides. That level then decides who gets a doctor and a bed first. For every
-patient who needs a bed the system suggests one and explains why, and a bed manager accepts it or overrides it with a reason.
+a triage level, the AI may argue for more urgency, and the nurse, not the AI, decides. With nobody at the desk the nurse is simulated. That level then decides who gets a doctor and a bed first. For every
+patient who needs a bed the system suggests one and explains why, and a bed manager or the clinical lead accepts it or overrides it with a reason.
 
 | The nurse chooses, then the AI argues | The whole hospital by urgency | The AI tested on real visits |
 |---|---|---|
@@ -61,7 +61,7 @@ This uses the programs of the installed PostgreSQL but not its databases: the pr
 npm run db:stop
 ```
 
-**Start over with a fresh hospital:** switch the demo role to **Bed manager** and press **Start again**. The hospital goes back to Sunday 5 April 2026, 08:00. Saved studies
+**Start over with a fresh hospital:** switch the demo role to **Bed manager** (or **Clinical lead**) and press **Start again**. The hospital goes back to Sunday 5 April 2026, 08:00. Saved studies
 and practice answers stay. When the patient data runs out, the hospital counts down 20 seconds and starts again by itself in the same way.
 
 **If port 4310 or 5436 is taken**, choose others first:
@@ -107,6 +107,7 @@ The three data files are described in [data/README.md](data/README.md), with dow
 2. Switch the demo role to **Bed manager** and press **Start again**, so that everybody sees the same patients. Then switch to **Triage nurse**, open **Triage** and press
    **Take the desk**. The clock waits for you. Choose level 3 for each patient: soon after 10:00 the AI objects for the first time, to an 82-year-old man with a blood pressure of 82. Accept, or
    keep your level with a reason. Then you see what became of the real patient.
+   The same work can be done in the 3D hospital, under **Operations**, part **Triage**.
 3. Press **Hand back to the duty nurse**, switch to **Clinical lead** and open **AI control**. Break the oxygen sensor on purpose, set the clock to 60 and watch the AI lose its voice after a virtual day or two. **Test on real
    visits** says how good the AI is, **Effect on the hospital** what it changes.
 4. Open a raised patient on the **Patients** page. The story of the triage is there, step by step.
@@ -116,17 +117,18 @@ And the hospital around it:
 
 6. **3D hospital.** Press 0 to 3 for the floors, H for the whole building, or click a department label. Click a room, then a bed. Click the triage room on the ground floor. Try the Waiting, Zones and
    Equipment colours, and Fly through.
-7. As **Bed manager** open **Operations** and choose "I approve each bed". Assign a waiting patient
+7. As **Bed manager** or **Clinical lead** open **Operations** and choose "I approve each bed". Assign a waiting patient
    from the bed queue, or move a patient to another bed by hand: drag the bed, or click it and choose the move. Beds that
    can take the patient are ringed, and a refused bed says why. **Start again** at the top brings the first morning back.
 8. **Dashboards, Bed queue.** The same work as a list. Set the clock to 30 minutes per second and select a patient: the
    panel shows the priority score, the cost of the suggested bed and the alternatives. Accept one, then override one with
    a reason and find it in Recent decisions.
-9. **Simulation.** The answer to "which method is better?", with confidence intervals.
+9. **Simulation.** The answer to "which method is better?", with confidence intervals. The part **AI triage** asks the same about the AI's second reading.
 10. **Zones, Layout, Quality.** Risk zoning on the floor plans, the department layout optimiser and the Six Sigma view.
    Green, yellow and red follow the course's scoring. Dynamic rooms turn red while a patient in them needs isolation, and
-   transition areas are the strips and anterooms between two zones.
-11. **Data and method.** What is real, what is generated, the limits, and the full schema of the database and of the warehouse.
+   transition areas are the strips and anterooms between two zones. Zones and Layout also show where the triaged patients went, and
+   Quality has a part **AI triage**: how often the level was wrong, with the nurse alone and in the end.
+11. **Data and method.** What is real, what is generated, how a patient is triaged, the limits, and the full schema of the database and of the warehouse.
 
 The doctors, nurses, visitors, cars and the ambulance in the 3D view are an illustration. Where the data says something they
 follow it: the nurses on duty, the people waiting in the emergency department, beds being cleaned, arrivals and discharges.
@@ -170,8 +172,8 @@ the database and stay light enough for a laptop. Only surfaces, sky and plants c
 
 - It is a virtual hospital. The visits come from many US hospitals (CDC survey, 2022), so no real hospital is described.
 - The building, staff, equipment, risk scores and calendar are generated. The website labels them.
-- Only patients admitted through the emergency department exist, and patients under 16 are left out.
-- The roles (triage nurse, bed manager, clinical lead) are demo roles, not a login. The server accepts connections from this computer only.
+- Every patient comes through the emergency department: there are no planned admissions. Patients under 16 are left out.
+- The roles (triage nurse, bed manager, clinical lead) are demo roles, not a login. The clinical lead may do everything the other two can. The server accepts connections from this computer only.
 - The AI was tested on real visits, but only on United States ones and only on paper. It must not be used for care.
 - The results show how the software behaves. They are not evidence of a clinical benefit.
 

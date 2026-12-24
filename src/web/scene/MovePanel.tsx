@@ -1,21 +1,23 @@
-// The bed manager's panels in the 3D view: the waiting list, the move with its list of beds, the
-// confirm card and the two hospital settings. They reuse the side panel's look.
+// The panels in the 3D view of whoever runs the beds: the waiting list, the move with its list of beds, the
+// confirm card and the panel Operations. They reuse the side panel's look.
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode, RefObject } from 'react';
 import type { ClockBody, HospitalModel, LiveState, Policy, RequestView, Role } from '../../shared/types';
 import { ofOtherRun } from '../api';
 import { DEPT_NAMES, POLICY_NAMES, fmtMin } from '../format';
 import { useLive } from '../live';
-import { useRole } from '../role';
-import { AcuityBadge, Button, Segmented } from '../ui';
+import { runsBeds, useRole } from '../role';
+import { AcuityBadge, Button, Segmented, TabPart, Tabs } from '../ui';
 import { Icon } from '../ui/icons';
 import { allowedChoices, byDepartment, needsReason, oldBedWords, reasonOk, whyNot } from './moves';
 import type { BedChoice } from './moves';
+import { TriagePanel } from './TriagePanel';
+import type { OpsTab } from './TriagePanel';
 import type { Moves } from './useMoves';
 
-export const VIEWER_HINT = 'Switch the demo role at the top to Bed manager to move patients.';
+export const VIEWER_HINT = 'Switch the demo role at the top to Bed manager or Clinical lead to move patients.';
 
-export const isManager = (role: Role) => role === 'bed_manager';
+export const isManager = (role: Role) => runsBeds(role);
 
 /**
  * Moves the focus into a panel or card when it opens, and gives it back to whatever opened it when it
@@ -38,13 +40,13 @@ export function usePanelFocus(ref: RefObject<HTMLElement | null>, key: string) {
   }, [ref, key]);
 }
 
-function Panel({ title, focusKey, onClose, closeLabel = 'Close', children }: {
-  title: string; focusKey: string; onClose(): void; closeLabel?: string; children: ReactNode;
+function Panel({ title, focusKey, onClose, closeLabel = 'Close', className, children }: {
+  title: string; focusKey: string; onClose(): void; closeLabel?: string; className?: string; children: ReactNode;
 }) {
   const ref = useRef<HTMLElement>(null);
   usePanelFocus(ref, focusKey);
   return (
-    <aside className="hv-panel" aria-label={title} tabIndex={-1} ref={ref}>
+    <aside className={className ? `hv-panel ${className}` : 'hv-panel'} aria-label={title} tabIndex={-1} ref={ref}>
       <header className="hv-panel-head">
         <h2>{title}</h2>
         <Button onClick={onClose}><Icon name="close" size={16} />{closeLabel}</Button>
@@ -249,8 +251,15 @@ const MODES: { value: LiveState['mode']; label: string }[] = [
   { value: 'manual', label: 'I approve each bed' },
 ];
 
-/** `living` is the switch "People and traffic", which only changes what this browser draws. */
-export function OperationsPanel({ living, onLiving, onClose }: { living: boolean; onLiving(on: boolean): void; onClose(): void }) {
+const OPS_TABS: { value: OpsTab; label: string }[] = [{ value: 'triage', label: 'Triage' }, { value: 'beds', label: 'Beds and picture' }];
+
+/**
+ * `living` is the switch "People and traffic", which only changes what this browser draws. `focusKey` changes when the
+ * panel is asked for again, and `onTake` runs when somebody takes the triage desk.
+ */
+export function OperationsPanel({ living, onLiving, onClose, tab, onTab, onTake, focusKey }: {
+  living: boolean; onLiving(on: boolean): void; onClose(): void; tab: OpsTab; onTab(tab: OpsTab): void; onTake(): void; focusKey: string;
+}) {
   const { live, clock } = useLive();
   const manager = isManager(useRole().role);
   const [error, setError] = useState<string | null>(null);
@@ -262,33 +271,37 @@ export function OperationsPanel({ living, onLiving, onClose }: { living: boolean
     });
   };
   return (
-    <Panel title="Operations" focusKey="operations" onClose={onClose}>
-      {!manager && <p className="hv-muted">Switch the demo role at the top to Bed manager to change the method and the mode.</p>}
-      <section className="hv-setting">
-        <h3>Assignment method</h3>
-        <Segmented label="Assignment method" value={live?.policy ?? 'priority'} options={POLICIES} disabled={locked} onChange={(policy) => send({ policy })} />
-        {live && <p className="hv-muted">{POLICY_HELP[live.policy]}</p>}
-      </section>
-      <section className="hv-setting">
-        <h3>Mode</h3>
-        <Segmented label="Mode" value={live?.mode ?? 'manual'} options={MODES} disabled={locked} onChange={(mode) => send({ mode })} />
-        {live && (
-          <p className="hv-muted">
-            {live.mode === 'auto'
-              ? 'Placed automatically, so the waiting list usually holds only patients with no allowed bed.'
-              : 'Nothing moves until the bed manager approves.'}
-          </p>
-        )}
-      </section>
-      {error && <p className="hv-alert" role="alert">{error}</p>}
-      <section className="hv-setting">
-        <h3>Picture</h3>
-        <label className="hv-switch">
-          <input type="checkbox" role="switch" checked={living} onChange={(e) => onLiving(e.target.checked)} />
-          People and traffic
-        </label>
-        <p className="hv-muted">People and cars are an illustration. Beds, numbers and queues are the data.</p>
-      </section>
+    <Panel title="Operations" focusKey={focusKey} onClose={onClose} className="hv-ops">
+      <Tabs label="Operations" value={tab} options={OPS_TABS} panelId="hv-ops-part" onChange={onTab} />
+      <TabPart id="hv-ops-part" value="triage" current={tab}><TriagePanel on={tab === 'triage'} onTake={onTake} /></TabPart>
+      <TabPart id="hv-ops-part" value="beds" current={tab}>
+        {!manager && <p className="hv-muted">Switch the demo role at the top to Bed manager or Clinical lead to change the method and the mode.</p>}
+        <section className="hv-setting">
+          <h3>Assignment method</h3>
+          <Segmented label="Assignment method" value={live?.policy ?? 'priority'} options={POLICIES} disabled={locked} onChange={(policy) => send({ policy })} />
+          {live && <p className="hv-muted">{POLICY_HELP[live.policy]}</p>}
+        </section>
+        <section className="hv-setting">
+          <h3>Mode</h3>
+          <Segmented label="Mode" value={live?.mode ?? 'manual'} options={MODES} disabled={locked} onChange={(mode) => send({ mode })} />
+          {live && (
+            <p className="hv-muted">
+              {live.mode === 'auto'
+                ? 'Placed automatically, so the waiting list usually holds only patients with no allowed bed.'
+                : 'Nothing moves until the bed manager or clinical lead approves.'}
+            </p>
+          )}
+        </section>
+        {error && <p className="hv-alert" role="alert">{error}</p>}
+        <section className="hv-setting">
+          <h3>Picture</h3>
+          <label className="hv-switch">
+            <input type="checkbox" role="switch" checked={living} onChange={(e) => onLiving(e.target.checked)} />
+            People and traffic
+          </label>
+          <p className="hv-muted">People and cars are an illustration. Beds, numbers and queues are the data.</p>
+        </section>
+      </TabPart>
     </Panel>
   );
 }

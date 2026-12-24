@@ -405,12 +405,13 @@ describe.skipIf(!ready)('figures of a small hospital', () => {
     const { body }: { body: LiveState } = await post('/api/patients/42/transfer', { bedId: 9, reason: 'ward is noisy' });
     expect(body.beds.filter((b) => b.caseId === 42).map((b) => b.bedId)).toEqual([9]);
     expect(body.beds.filter((b) => b.status === 'cleaning').map((b) => b.bedId).sort()).toEqual([5, 8]);
-    expect((await post('/api/patients/41/transfer', { bedId: 11, reason: 'monitor is broken' })).status).toBe(200);
+    const lead = { 'x-role': 'clinical_lead' };
+    expect((await post('/api/patients/41/transfer', { bedId: 11, reason: 'monitor is broken' }, lead)).status).toBe(200);
 
     expect((await get('/api/audit?limit=3')).reverse()).toMatchObject([
       { actor: 'bed_manager', action: 'transfer', entity: 'visit', detail: 'P-00042 moved from MED-2-1 to MED-3-1. Reason: needs a single room' },
       { action: 'transfer', detail: 'P-00042 moved from MED-3-1 to SUR-4-1 (off unit). Reason: ward is noisy' },
-      { action: 'transfer', detail: 'P-00041 moved from ICU-5-1 to ICU-6-1. Reason: monitor is broken' },
+      { actor: 'clinical_lead', action: 'transfer', detail: 'P-00041 moved from ICU-5-1 to ICU-6-1. Reason: monitor is broken' },
     ]);
     const at = minToIso(d31 + 360);
     const detail: PatientDetail = await get('/api/patients/42');
@@ -842,8 +843,9 @@ describe.skipIf(!ready)('starting again', () => {
     expect(hospital.state()).toMatchObject({ ended: true, running: false, nowIso: end.rows[0].at });
   };
 
-  it('is for the bed manager and takes no settings', async () => {
+  it('is for the bed manager and the clinical lead, and takes no settings', async () => {
     const before = hospital.state();
+    expect((await post('/api/reset', undefined, { 'x-role': 'triage_nurse' })).status).toBe(403);
     expect((await post('/api/reset', undefined, {})).status).toBe(403);
     expect((await post('/api/reset', undefined, { 'x-role': 'viewer' })).status).toBe(403);
     expect((await post('/api/reset', { days: 3 })).status).toBe(400);
@@ -913,6 +915,28 @@ describe.skipIf(!ready)('starting again', () => {
     await post('/api/clock', { running: false, speed: 30 });
     expect((await post('/api/reset', {})).body).toEqual({ ...start.live, running: true, speed: 30 });
     expect(await tables()).toEqual(start.tables);
+  }, 60_000);
+
+  it('lets the clinical lead run the beds, and writes the lead down', async () => {
+    const lead = { 'x-role': 'clinical_lead' };
+    expect((await post('/api/reset', {}, lead)).status).toBe(200);
+    expect(await resets()).toMatchObject([{ actor: 'clinical_lead' }]);
+    expect((await post('/api/clock', { mode: 'manual', policy: 'fcfs', speed: 60, running: true }, lead)).status).toBe(200);
+    let decided = false;
+    for (let i = 0; i < 48 && !decided; i++) {
+      await hospital.tick();
+      for (const { id, suggestion } of await get('/api/requests') as RequestView[]) {
+        if (suggestion.bedId === null) continue;
+        decided = (await post(`/api/requests/${id}/decision`, { action: 'accept', bedId: suggestion.bedId }, lead)).status === 200;
+        break;
+      }
+    }
+    expect(decided).toBe(true);
+    const { rows: written } = await world.db.query(
+      `SELECT action FROM ops.audit_log WHERE actor = 'clinical_lead' AND action <> 'reset' ORDER BY id`);
+    expect(written.map((r) => r.action)).toEqual(['set_mode', 'set_policy', 'assign']);
+    await post('/api/clock', { running: false, speed: 30 });
+    await post('/api/reset');
   }, 60_000);
 
   it('forgets the warehouse of the run before, also at the very same time', async () => {

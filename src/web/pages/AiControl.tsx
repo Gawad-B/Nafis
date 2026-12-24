@@ -1,118 +1,35 @@
 // Who controls the AI at triage: how much it may do, whether it still works, what it is worth, and who changed what.
 import { useState } from 'react';
-import type { FormEvent } from 'react';
 import evaluation from '../../core/triage/evaluation.json';
-import type { AiAuthority, AiFault, LiveState, LogCheck, Tally, TriageRecord } from '../../shared/types';
-import { ofOtherRun } from '../api';
+import type { LiveState, LogCheck, Tally, TriageRecord } from '../../shared/types';
 import { BarChart, IntervalChart, LineChart } from '../charts';
 import { fmtDateTime, fmtNum, fmtPct } from '../format';
 import { useLive } from '../live';
-import { useRole } from '../role';
+import { ACTOR_NAMES, useRole } from '../role';
 import { Link } from '../router';
-import { reasonOk } from '../scene/reason';
-import { Button, ErrorNote, Icon, Page, Panel, Pill, Stat, TabPart, Table, Tabs } from '../ui';
+import { Icon, Page, Panel, Stat, TabPart, Table, Tabs } from '../ui';
 import { useApi } from '../useApi';
+import { AcceptSlider, FAULTS, FaultSelect, Ladder, Silenced } from './ai/controls';
 import { WholeHospital } from './ai/WholeHospital';
 import { hourNumber, plural, shortDay, shortHour } from './core/helpers';
 import { Disconnected, Remote } from './core/parts';
 import './ai/ai.css';
 
-const STEPS: { to: AiAuthority; name: string; does: string }[] = [
-  { to: 0, name: 'Off', does: 'Reads nothing. Triage works without it.' },
-  { to: 1, name: 'Silent', does: 'Reads every patient and shows nothing. The watch goes on.' },
-  { to: 2, name: 'Second reading', does: 'Speaks after the nurse, and only for more urgency.' },
-  { to: 3, name: 'Alarm', does: 'The same, and speaks first when a fixed safety rule is broken.' },
-];
-
-const FAULTS: { value: AiFault; label: string }[] = [
-  { value: 'oximeter', label: 'Oxygen sensor reads 8% too low' },
-  { value: 'cuff', label: 'Blood pressure cuff reads 40 mmHg too low' },
-  { value: 'thermometer', label: 'Temperature sent in Fahrenheit' },
-  { value: 'dead', label: 'The AI no longer answers' },
-];
-
-/** Sends one change and keeps what went wrong with it. */
-function useChange() {
-  const { change } = useLive();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const send = async (path: string, body: object): Promise<boolean> => {
-    if (busy) return false;
-    setBusy(true);
-    setError(null);
-    let ok = true;
-    try {
-      await change(path, body);
-    } catch (e) {
-      ok = false;
-      if (!ofOtherRun(e)) setError(e instanceof Error ? e.message : 'This could not be saved.');
-    }
-    setBusy(false);
-    return ok;
-  };
-  return { send, busy, error };
-}
-
 // ---------- Control ----------
 
 function Authority({ triage, lead }: { triage: NonNullable<LiveState['triage']>; lead: boolean }) {
-  const { send, busy, error } = useChange();
-  const [to, setTo] = useState<AiAuthority | null>(null);
-  const [reason, setReason] = useState('');
-  const next = STEPS.find((s) => s.to === to && s.to !== triage.ai);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (next && await send('/api/ai/authority', { to: next.to, reason })) {
-      setTo(null);
-      setReason('');
-    }
-  };
   return (
     <Panel
       title="How much may the AI do?"
       note="Authority can be taken away at any time, by a person or by the watch. Only a person gives it back, one step at a time."
     >
-      {triage.silencedByWatch && (
-        <p className="alarm-line" role="alert"><Icon name="alert" size={16} /><span><strong>The watch has silenced the AI.</strong> {triage.silencedByWatch}. Patients are safe: the nurses go on without it.</span></p>
-      )}
-      <ol className="ladder">
-        {STEPS.map((s) => {
-          const now = s.to === triage.ai;
-          const far = s.to > triage.ai + 1;
-          return (
-            <li key={s.to} className={now ? 'rung now' : s.to < triage.ai ? 'rung below' : 'rung'} aria-current={now ? 'step' : undefined}>
-              <strong>{s.name}</strong>
-              <span className="sub">{s.does}</span>
-              {now ? <Pill tone={s.to >= 2 ? 'good' : 'warning'} icon="ai">Now</Pill>
-                : lead && (
-                  <Button aria-disabled={busy || far} aria-pressed={to === s.to} aria-label={`${s.to < triage.ai ? 'Take back to here' : 'Give this step'}: ${s.name}`} title={far ? 'One step at a time' : undefined} onClick={() => setTo(s.to)}>
-                    {s.to < triage.ai ? 'Take back to here' : 'Give this step'}
-                  </Button>
-                )}
-            </li>
-          );
-        })}
-      </ol>
-      {next && lead && (
-        <form className="choose" onSubmit={submit}>
-          <label className="field">
-            Why should the AI go to “{next.name}”? (required, 3 to 300 characters)
-            <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-          </label>
-          <div className="toolbar">
-            <Button type="submit" kind="primary" aria-disabled={busy || !reasonOk(reason)}>Set to {next.name.toLowerCase()}</Button>
-            <Button onClick={() => setTo(null)}>Cancel</Button>
-          </div>
-        </form>
-      )}
-      {error && <ErrorNote message={error} />}
-      {!lead && <p className="note">Only the clinical lead can change this. Switch the demo role in the top bar.</p>}
+      <Silenced triage={triage} />
+      <Ladder triage={triage} lead={lead} />
     </Panel>
   );
 }
 
 function Watch({ r, triage, lead }: { r: TriageRecord; triage: NonNullable<LiveState['triage']>; lead: boolean }) {
-  const { send, busy, error } = useChange();
   const { points, expected, limit, window } = r.watch;
   const last = points.at(-1);
   return (
@@ -138,17 +55,7 @@ function Watch({ r, triage, lead }: { r: TriageRecord; triage: NonNullable<LiveS
       <div className="choose">
         <h3>Break it on purpose</h3>
         <p className="note">The nurses still see the true values. Only what the AI receives is wrong. Let the clock run and see how long the watch needs.</p>
-        <div className="toolbar">
-          <label className="field">
-            Fault
-            <select value={triage.fault ?? ''} disabled={!lead || busy} onChange={(e) => void send('/api/ai/settings', { fault: (e.target.value || null) as AiFault | null })}>
-              <option value="">None, everything works</option>
-              {FAULTS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-            </select>
-          </label>
-          {triage.fault && <Pill tone="warning">Fault switched on</Pill>}
-        </div>
-        {error && <ErrorNote message={error} />}
+        <FaultSelect triage={triage} lead={lead} />
       </div>
     </Panel>
   );
@@ -158,14 +65,7 @@ const missed = (t: Tally) => (t.critical === 0 ? 0 : t.missed / t.critical);
 const over = (t: Tally) => (t.patients === t.critical ? 0 : t.overcalled / (t.patients - t.critical));
 
 function SoFar({ r, triage, lead }: { r: TriageRecord; triage: NonNullable<LiveState['triage']>; lead: boolean }) {
-  const { send, busy, error } = useChange();
-  const [accept, setAccept] = useState<number | null>(null);
-  const shown = accept ?? triage.accept;
   const w = r.warnings;
-  const save = async () => {
-    if (accept !== null && accept !== triage.accept) await send('/api/ai/settings', { accept });
-    setAccept(null);
-  };
   return (
     <Panel
       title="What has it changed in this hospital?" tag="derived"
@@ -182,15 +82,7 @@ function SoFar({ r, triage, lead }: { r: TriageRecord; triage: NonNullable<LiveS
         ({w.criticalRejected} critical){w.unanswered > 0 && `, ${fmtNum(w.unanswered)} not answered in time`}.
       </p>
       <div className="choose">
-        <label className="field accept">
-          <span>The duty nurse accepts <strong>{fmtPct(shown)}</strong> of the warnings</span>
-          <input
-            type="range" min={0} max={1} step={0.05} value={shown} disabled={!lead || busy}
-            onChange={(e) => setAccept(Number(e.target.value))} onPointerUp={() => void save()} onKeyUp={() => void save()} onBlur={() => void save()}
-          />
-        </label>
-        <p className="note">An assumption, not a measurement: we found no figure for triage nurses. The nearest one is low. Veterinary radiologists who read an X-ray first and then saw the AI changed 5% of the findings it disagreed with (Fogliato 2022). A warning that nobody accepts helps nobody.</p>
-        {error && <ErrorNote message={error} />}
+        <AcceptSlider triage={triage} lead={lead} />
       </div>
     </Panel>
   );
@@ -311,7 +203,7 @@ function Log({ r }: { r: TriageRecord }) {
         empty="Nobody has changed anything about the AI in this run."
         columns={[
           { key: 'at', label: 'When', render: (c) => <span className="nowrap">{fmtDateTime(c.at)}</span> },
-          { key: 'who', label: 'Who', render: (c) => (c.actor === 'watch' ? 'The watch' : c.actor === 'clinical_lead' ? 'Clinical lead' : c.actor === 'triage_nurse' ? 'Triage nurse' : c.actor) },
+          { key: 'who', label: 'Who', render: (c) => ACTOR_NAMES[c.actor] ?? c.actor },
           { key: 'what', label: 'What', render: (c) => logWords(c.detail) },
         ]}
       />

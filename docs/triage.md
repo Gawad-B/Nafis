@@ -1,7 +1,8 @@
 # Triage: people and AI together
 
 BIF 412 final project, Idea 3, joined with the hospital of Idea 1. Every patient of the hospital now passes a triage desk.
-A nurse chooses the level, an AI gives a second reading, and a person has the last word. The level decides who gets a
+A nurse chooses the level, an AI gives a second reading, and a person has the last word. With nobody at the
+desk that person is simulated, and the screens say so. A person works at the desk on the Triage page or in the 3D view, under Operations. The level decides who gets a
 doctor first and who gets a bed first, so it runs through the whole hospital.
 
 ## 1. How the work is divided
@@ -11,7 +12,7 @@ doctor first and who gets a bed first, so it runs through the whole hospital.
 | The nurse chooses first. Until then the AI's reading is sealed: the server does not send it | People who see an answer first tend to follow it, right or wrong (Dratsch 2023, below) |
 | The AI may argue for more urgency, never for less | A mistake of the AI then costs time, but cannot send a sick patient to the back |
 | Only a person changes the level | Somebody must answer for the decision. The database refuses a final level without a person's name |
-| Turning a warning down needs a written reason, and a second person when the gap is two levels or more | A warning should not be clicked away |
+| Turning a warning down needs a written reason, and a second person when the gap is two levels or more (the clinical lead counts as that person) | A warning should not be clicked away |
 | Results can take the AI's authority away. Only a person gives it back, one step at a time | Trust is earned with evidence and lost quickly |
 | Without the AI, triage goes on | A broken computer must not close the emergency department |
 

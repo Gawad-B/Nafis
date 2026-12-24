@@ -38,13 +38,16 @@
 .step-marks { display: flex; flex-wrap: wrap; gap: 4px; min-height: 24px; }
 .mark { padding: 1px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 650; line-height: 1.6; }
 .mark-you { background: var(--ink); color: #fff; }
-.mark-ai { background: var(--accent); color: var(--on-accent); }
+.mark-ai { background: var(--tile-lavender-ink); color: #fff; }
 .mark-nurse { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--ink); }
 
 /* The AI's reading lies there closed until the person has chosen. */
 .slip { display: grid; gap: 8px; padding: 12px 16px; border: 1px dashed var(--control-line); border-radius: var(--radius-control); color: var(--ink-2); }
 .slip h3 { display: flex; align-items: center; gap: 8px; }
-.slip.open { border: 1px solid var(--accent); background: var(--accent-soft); color: var(--ink); animation: open-slip var(--t-control) var(--ease-out); transform-origin: top; }
+.slip.open { border: 2px solid var(--tile-lavender-ink); background: var(--tile-lavender); color: var(--ink); animation: open-slip var(--t-control) var(--ease-out); transform-origin: top; }
+.slip.open h3 { color: var(--tile-lavender-ink); }
+/* The grey of notes is too pale on violet. */
+.slip.open .note { color: var(--ink); }
 .slip-reasons { margin: 0; padding-left: 20px; }
 .slip .toolbar { align-items: center; }
 .slip textarea { width: 100%; background: var(--surface); }
@@ -66,6 +69,37 @@
 .desk-case { display: grid; gap: 16px; }
 .desk-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 16px; border-radius: var(--radius-panel); background: var(--bg); }
 .desk-bar > p { flex: 1; min-width: min(320px, 100%); }
+
+/* Who is working: people in ink, the AI in violet. The one at work has a thick border, a filled head and words. */
+.who-is { display: grid; gap: 8px; }
+.who-strip { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) minmax(0, 150px); align-items: stretch; gap: 10px; }
+.turn { --who: var(--ink); display: grid; align-content: start; gap: 4px; padding: 0 12px 10px; border: 3px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); overflow: hidden; transition: border-color var(--ease); }
+.turn-ai { --who: var(--tile-lavender-ink); }
+.turn h2 { display: flex; align-items: center; gap: 8px; margin: 0 -12px 4px; padding: 7px 12px; color: var(--who); border-bottom: 2px solid var(--who); font-size: 16px; transition: background-color var(--ease), color var(--ease); }
+.turn.active { border-color: var(--who); }
+.turn.active h2 { background: var(--who); color: #fff; }
+.turn .pill { white-space: normal; }
+.turn.active .pill { background: var(--who); color: #fff; }
+.then, .last-word { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; text-align: center; }
+.then { color: var(--ink-2); font-size: 13px; }
+.last-word { padding: 8px 10px; border: 1px solid var(--ink); border-radius: var(--radius-panel); font-weight: 650; }
+@media (prefers-reduced-motion: reduce) { .turn, .turn h2 { transition: none; } }
+
+.steps-of-triage { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.steps-of-triage li { display: flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 13px; color: var(--ink-2); }
+.steps-of-triage li.now { border: 2px solid var(--ink); color: var(--ink); font-weight: 650; }
+.step-now { padding: 0 7px; border-radius: 999px; background: var(--ink); color: #fff; font-size: 12px; }
+
+/* The person's answer, apart from the AI's words. */
+.decide { display: grid; gap: 10px; padding: 12px 16px; border: 2px solid var(--ink); border-radius: var(--radius-control); background: var(--surface); }
+.decide textarea { width: 100%; }
+
+.latest .sub { display: block; }
+.latest tr.ai-raised { background: var(--tile-lavender); }
+.latest tr.ai-raised td, .latest tr.ai-raised .sub { color: var(--ink); }
+.latest .mark { display: inline-block; }
+.cell-label { display: none; }
+@media screen and (max-width: 599px) { .cell-label { display: inline; font-weight: 650; } }
 .alarm { padding: 12px 16px; border-radius: var(--radius-control); background: var(--pill-bad); color: var(--pill-bad-ink); font-weight: 650; }
 
 .code-word { font-size: 20px; font-weight: 700; letter-spacing: 0.08em; }
@@ -73,10 +107,16 @@
 .progress-line i { display: block; height: 100%; background: var(--accent); transition: width var(--t-control) var(--ease-out); }
 
 @media (max-width: 1099px) { .desk { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 899px) {
+  .who-strip { grid-template-columns: minmax(0, 1fr); }
+  .then, .last-word { flex-direction: row; }
+  .then .icon { transform: rotate(90deg); }
+}
 @media (max-width: 699px) {
   .scale { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .step { grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: none; align-items: center; }
   .step > button, .step-face { grid-template-columns: 34px minmax(0, 1fr); min-height: 56px; padding: 8px 12px; border: 1px solid var(--line-strong); border-left: 5px solid var(--edge); border-radius: 4px var(--radius-control) var(--radius-control) 4px; }
+  .step > button:hover:not([aria-disabled='true']) { border-color: var(--ink-2); border-left-color: var(--edge); }
   .step b { grid-row: 1 / 3; align-self: center; }
   .step-marks { min-height: 0; }
   .vital { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }

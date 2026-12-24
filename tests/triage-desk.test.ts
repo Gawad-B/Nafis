@@ -195,6 +195,61 @@ describe('the authority of the AI', () => {
     expect(e.config.triage).toMatchObject({ ai: 0, accept: 1 });
   });
 
+  it.each([1, 0] as const)('keeps a warning open that a person has seen, when the authority falls to %i', (to) => {
+    const open = () => {
+      const e = desk([patient(1, ill, { roomedMin: 12 }), patient(2, ill)]);
+      e.advanceTo(20);
+      e.commitLevel(1, 4, 'triage_nurse');
+      e.setAuthority(to, 'clinical_lead', 'maintenance');
+      return e;
+    };
+    expect(open().triageQueue()[0]).toMatchObject({ caseId: 1, nurseLevel: 4, reading: { state: 'warning', level: 2 } });
+    const shown = { ai: { level: 2, shown: true } };
+    expect(notes(open().answerWarning(1, { accept: true, by: 'triage_nurse', reason: null, senior: false }))[0].note)
+      .toMatchObject({ ...shown, answer: 'accepted', finalLevel: 2 });
+    expect(notes(open().answerWarning(1, { accept: false, by: 'triage_nurse', reason: 'known condition', senior: true }))[0].note)
+      .toMatchObject({ ...shown, answer: 'rejected', finalLevel: 4 });
+    expect(notes(open().advanceTo(40))[0].note).toMatchObject({ ...shown, answer: 'unanswered', finalLevel: 4 });
+    // The lower authority holds from the next patient on.
+    expect(notes(open().commitLevel(2, 4, 'triage_nurse'))[0].note).toMatchObject({ answer: null, finalLevel: 4 });
+  });
+
+  it.each([1, 0] as const)('keeps it open through a save as well, with the authority at %i', (to) => {
+    const loaded = () => {
+      const e = desk([patient(1, ill)]);
+      e.advanceTo(12);
+      e.commitLevel(1, 4, 'triage_nurse');
+      e.setAuthority(to, 'clinical_lead', 'maintenance');
+      return HospitalEngine.restore(model, [patient(1, ill)], roster, JSON.parse(JSON.stringify(e.snapshot())));
+    };
+    expect(loaded().triageQueue()).toMatchObject([{ caseId: 1, nurseLevel: 4, reading: { state: 'warning', level: 2 } }]);
+    const shown = { ai: { level: 2, shown: true } };
+    expect(notes(loaded().answerWarning(1, { accept: true, by: 'triage_nurse', reason: null, senior: false }))[0].note)
+      .toMatchObject({ ...shown, answer: 'accepted', finalLevel: 2 });
+    expect(notes(loaded().answerWarning(1, { accept: false, by: 'triage_nurse', reason: 'known condition', senior: true }))[0].note)
+      .toMatchObject({ ...shown, answer: 'rejected', finalLevel: 4 });
+  });
+
+  it('keeps a seen warning open when the watch silences the AI', () => {
+    const e = desk([patient(1, ill), ...[2, 3, 4, 5].map((id) => patient(id, calm))]);
+    e.advanceTo(12);
+    e.commitLevel(1, 3, 'triage_nurse');
+    e.setTriage({ fault: 'thermometer' });
+    for (const id of [2, 3, 4, 5]) {
+      e.advanceTo(10 * id);
+      e.commitLevel(id, 4, 'triage_nurse');
+    }
+    expect(e.config.triage!.ai).toBe(1);
+    expect(e.triageQueue()).toMatchObject([{ caseId: 1, reading: { level: 2 } }]);
+  });
+
+  it('drops an alarm nobody has answered when the authority falls', () => {
+    const e = desk([patient(1, collapsed)], { ai: 3 });
+    e.advanceTo(12);
+    e.setAuthority(1, 'clinical_lead', 'maintenance');
+    expect(e.triageQueue()).toMatchObject([{ alarm: null, reading: null }]);
+  });
+
   it.each([['oximeter', 900], ['thermometer', 30], ['dead', 260]] as const)('is taken away by the watch when the %s fails', (fault, within) => {
     const many: CareCase[] = Array.from({ length: 3000 }, (_, i) => {
       const v = visits[(i * 211) % visits.length];

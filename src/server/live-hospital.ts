@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { HospitalEngine, TriageError } from '../core/engine';
 import { reasonLabel } from '../core/triage/facts';
-import { WATCH_ACTOR } from '../core/triage/desk';
+import { SENIOR_GAP, WATCH_ACTOR } from '../core/triage/desk';
 import { VENTILATOR_COUNT } from '../core/resources';
 import { minToIso } from '../core/time';
 import { TARGET_WAIT_MIN } from '../core/units';
@@ -173,20 +173,27 @@ export class LiveHospital {
           vitals: {
             resp: facts.resp, spo2: facts.spo2, sbp: facts.sbp, pulse: facts.pulse, temp: facts.temp, pain: facts.pain,
           },
-          nurseLevel: turn.nurseLevel, warning: turn.reading?.level != null ? turn.reading : null, alarm: turn.alarm,
+          nurseLevel: turn.nurseLevel, nurseBy: turn.nurseBy, warning: turn.reading?.level != null ? turn.reading : null, alarm: turn.alarm,
         }];
       });
     });
   }
 
-  commitLevel(caseId: number, { level }: LevelBody, run?: string): Promise<TriageStep> {
-    return this.triageStep(caseId, () => this.engine.commitLevel(caseId, level, 'triage_nurse'), run);
+  commitLevel(caseId: number, { level }: LevelBody, actor: AuditEntry['actor'], run?: string): Promise<TriageStep> {
+    return this.triageStep(caseId, () => this.engine.commitLevel(caseId, level, actor), run);
   }
 
-  answerWarning(caseId: number, body: AnswerBody, run?: string): Promise<TriageStep> {
-    return this.triageStep(caseId, () => this.engine.answerWarning(caseId, {
-      accept: body.accept, by: 'triage_nurse', reason: body.accept ? null : writtenReason(body.reason), senior: body.senior ?? false,
-    }), run);
+  answerWarning(caseId: number, body: AnswerBody, actor: AuditEntry['actor'], run?: string): Promise<TriageStep> {
+    return this.triageStep(caseId, () => {
+      const turn = this.engine.triageQueue().find((t) => t.caseId === caseId);
+      // The clinical lead is the senior that a wide gap asks for.
+      const ownSenior = actor === 'clinical_lead' && turn?.nurseLevel != null && turn.reading?.level != null
+        && turn.nurseLevel - turn.reading.level >= SENIOR_GAP;
+      return this.engine.answerWarning(caseId, {
+        accept: body.accept, by: actor, reason: body.accept ? null : writtenReason(body.reason),
+        senior: ownSenior || (body.senior ?? false),
+      });
+    }, run);
   }
 
   /** Who sits at the desk: a person or the duty nurse. `hold`: does the clock wait for that person? */
@@ -281,7 +288,7 @@ export class LiveHospital {
     }, run);
   }
 
-  decide(requestId: number, body: DecisionBody, run?: string): Promise<LiveState> {
+  decide(requestId: number, body: DecisionBody, run?: string, actor: AuditEntry['actor'] = 'bed_manager'): Promise<LiveState> {
     return this.change(async () => {
       const suggestion = this.engine.suggestions().find((s) => s.requestId === requestId);
       if (!suggestion) throw new HttpError(404, 'That request is no longer waiting.');
@@ -293,7 +300,7 @@ export class LiveHospital {
       const reasons = this.engine.check(requestId, body.bedId);
       if (reasons.length > 0) throw new HttpError(409, 'That bed is not allowed for this patient.', reasons);
       await this.commit(() =>
-        this.engine.decide({ requestId, bedId: body.bedId, decidedBy: 'bed_manager', override, reason }));
+        this.engine.decide({ requestId, bedId: body.bedId, decidedBy: actor, override, reason }));
       return this.live;
     }, run);
   }
@@ -306,7 +313,7 @@ export class LiveHospital {
     });
   }
 
-  transfer(caseId: number, body: TransferBody, run?: string): Promise<LiveState> {
+  transfer(caseId: number, body: TransferBody, run?: string, actor: AuditEntry['actor'] = 'bed_manager'): Promise<LiveState> {
     return this.change(async () => {
       const reason = writtenReason(body.reason);
       if (!this.engine.isHere(caseId)) throw new HttpError(404, 'That patient is not in the hospital.');
@@ -316,16 +323,16 @@ export class LiveHospital {
       if (kind === 'none') throw new HttpError(409, why!);
       const reasons = this.engine.moveCheck(caseId, body.bedId);
       if (reasons.length > 0) throw new HttpError(409, 'That bed is not allowed for this patient.', reasons);
-      await this.commit(() => this.engine.transfer({ caseId, bedId: body.bedId, decidedBy: 'bed_manager', reason }));
+      await this.commit(() => this.engine.transfer({ caseId, bedId: body.bedId, decidedBy: actor, reason }));
       return this.live;
     }, run);
   }
 
   /** Starts the hospital again and lets the clock run. A second call while one is under way waits for the same one. */
-  async reset(run?: string): Promise<LiveState> {
+  async reset(run?: string, actor: AuditEntry['actor'] = 'bed_manager'): Promise<LiveState> {
     // Here as well as in the queue: this one may join a restart that is already under way.
     this.expectRun(run);
-    return this.startAgain(false, run);
+    return this.startAgain(false, run, actor);
   }
 
   /** Waiting requests with their suggestions, in decision order. */
@@ -341,10 +348,10 @@ export class LiveHospital {
 
   // ---------- internals ----------
 
-  private startAgain(automatic: boolean, run?: string): Promise<LiveState> {
+  private startAgain(automatic: boolean, run?: string, actor: AuditEntry['actor'] = 'system'): Promise<LiveState> {
     this.resetting ??= this.takeTurn(async (giveUpMs) => {
       this.expectRun(run);
-      return this.resetNow(automatic, giveUpMs);
+      return this.resetNow(automatic, giveUpMs, actor);
     })
       .catch((e: unknown) => {
         console.error(`could not start the hospital again: ${describe(e)}`);
@@ -383,7 +390,7 @@ export class LiveHospital {
     });
   }
 
-  private async resetNow(automatic: boolean, giveUpMs: number): Promise<LiveState> {
+  private async resetNow(automatic: boolean, giveUpMs: number, actor: AuditEntry['actor']): Promise<LiveState> {
     // While it waited for its turn the hospital may have been loaded again, or the server told to stop.
     if (automatic && (this.stopped || !this.ended)) {
       // Still at the start: that was the try before this one, whose answer never came. Its clock was to run.
@@ -395,7 +402,7 @@ export class LiveHospital {
     }
     const [from, to] = [this.engine.nowMin, LIVE_START_MIN].map(minToIso);
     const audit: AuditEntry = {
-      at: to, actor: automatic ? 'system' : 'bed_manager', action: 'reset',
+      at: to, actor, action: 'reset',
       detail: `clock: ${from} -> ${to}${automatic ? ' (automatic, the data had ended)' : ''}`,
     };
     let saved: Saved;

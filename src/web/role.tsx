@@ -7,6 +7,14 @@ export const ROLE_NAMES: Record<Role, string> = {
   viewer: 'Viewer', triage_nurse: 'Triage nurse', bed_manager: 'Bed manager', clinical_lead: 'Clinical lead',
 };
 export const ROLES = Object.keys(ROLE_NAMES) as Role[];
+/** The clinical lead may do the work of both the bed manager and the triage nurse. */
+export const runsBeds = (r: Role): boolean => r === 'bed_manager' || r === 'clinical_lead';
+export const runsTriage = (r: Role): boolean => r === 'triage_nurse' || r === 'clinical_lead';
+/** Who the records may name as having acted. */
+export const ACTOR_NAMES: Record<string, string> = {
+  system: 'System', duty_nurse: 'Duty nurse (simulated)', triage_nurse: 'Triage nurse', bed_manager: 'Bed manager',
+  clinical_lead: 'Clinical lead', watch: 'The watch',
+};
 const listeners = new Set<() => void>();
 
 function stored(): Role {

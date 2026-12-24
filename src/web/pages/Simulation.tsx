@@ -9,6 +9,8 @@ import { POLICY_COLOURS, POLICY_NAMES, fmtDateTime, fmtNum, fmtPct } from '../fo
 import { Button, Disclosure, ErrorNote, Icon, Page, Panel, Stat, TabPart, Table, Tabs } from '../ui';
 import type { Column } from '../ui';
 import { useApi } from '../useApi';
+import { useRole } from '../role';
+import { WholeHospital } from './ai/WholeHospital';
 import { DotPlot } from './analysis/DotPlot';
 import { JobProgress, RunForm } from './analysis/RunForm';
 import type { Job } from './analysis/RunForm';
@@ -302,7 +304,19 @@ function DemandCompare({ set, chosen }: { set: ExperimentResult[]; chosen: Exper
   );
 }
 
+const SUBJECTS = [
+  { value: 'beds', label: 'Choosing beds' },
+  { value: 'triage', label: 'AI triage' },
+] as const;
+
+const INTROS = {
+  beds: 'Does choosing beds by urgency, or for everyone at once, shorten the wait of the most urgent patients compared with first come, first served?',
+  triage: 'Does a second reading by the AI at triage help the patients of the whole hospital?',
+} as const;
+
 export default function Simulation() {
+  const { role } = useRole();
+  const [subject, setSubject] = useState<(typeof SUBJECTS)[number]['value']>('beds');
   const list = useApi<ExperimentResult[]>('/api/experiments');
   const job = useApi<Job>('/api/experiments/job', 2000);
   const [picked, setPicked] = useState<number | null>(null);
@@ -330,52 +344,61 @@ export default function Simulation() {
   return (
     <Page
       title="Simulation"
-      intro="Does choosing beds by urgency, or for everyone at once, shorten the wait of the most urgent patients compared with first come, first served?"
-      actions={<Button className="no-print" onClick={() => setForm(true)}>Run a new experiment</Button>}
+      intro={INTROS[subject]}
+      actions={subject === 'beds' ? <Button className="no-print" onClick={() => setForm(true)}>Run a new experiment</Button> : undefined}
     >
+      <Tabs label="What is compared" value={subject} options={[...SUBJECTS]} onChange={setSubject} panelId="sim" />
       <div className="page analysis">
         <Disconnected />
-        <Status {...list} />
-        {/* Always in the page, so that the start of a run is announced. */}
+        {/* Outside both parts and always in the page, so that the start of a run is announced in either. */}
         <div role="status" className={job.data?.running ? 'sim-job no-print' : 'sr-only'}>
-          {job.data?.running && <><strong>Experiment running.</strong> <JobProgress job={job.data} /></>}
+          {job.data?.running && <><strong>Bed experiment running.</strong> <JobProgress job={job.data} /></>}
         </div>
-        {job.data && !job.data.running && job.data.error && <div className="no-print"><ErrorNote message={job.data.error} /></div>}
-        {list.data && !chosen && (
-          <Panel title="No result yet">
-            <p>No experiment has been stored. Run one with the button “Run a new experiment” at the top of the page; the suggested settings are 30 replicates of 42 days at normal demand.</p>
-          </Panel>
-        )}
-        {chosen && (
-          <>
-            <Panel
-              title="Answer"
-              note={`${describe(chosen)}. Run on ${fmtDateTime(chosen.createdAt)} (UTC).`}
-              tag="generated"
-              actions={
-                <label className="field no-print">
-                  Result shown
-                  <select value={chosen.id} onChange={(e) => setPicked(Number(e.target.value))}>
-                    {results.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        Demand {demandText(r.config.demand)}, {r.config.replicates} × {r.config.days} days, seed {r.config.seed} (no. {r.id})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              }
-            >
-              {/* Keyed on the choice, not the panel: the select keeps its focus. */}
-              <div key={chosen.id} className="page steps">
-                <Answer result={chosen} set={set} />
-              </div>
-            </Panel>
-            <Tabs label="Detail of the result" value={tab} options={[...PARTS]} onChange={setTab} panelId="sim-part" />
-            <div key={chosen.id}>
-              <Result result={chosen} set={set} tab={tab} />
-            </div>
-          </>
-        )}
+        {job.data && !job.data.running && job.data.error && <div className="no-print"><ErrorNote message={`Choosing beds: ${job.data.error}`} /></div>}
+        <div className="sim-parts">
+          <TabPart id="sim" value="beds" current={subject}>
+            <Status {...list} />
+            {list.data && !chosen && (
+              <Panel title="No result yet">
+                <p>No experiment has been stored. Run one with the button “Run a new experiment” at the top of the page; the suggested settings are 30 replicates of 42 days at normal demand.</p>
+              </Panel>
+            )}
+            {chosen && (
+              <>
+                <Panel
+                  title="Answer"
+                  note={`${describe(chosen)}. Run on ${fmtDateTime(chosen.createdAt)} (UTC).`}
+                  tag="generated"
+                  actions={
+                    <label className="field no-print">
+                      Result shown
+                      <select value={chosen.id} onChange={(e) => setPicked(Number(e.target.value))}>
+                        {results.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            Demand {demandText(r.config.demand)}, {r.config.replicates} × {r.config.days} days, seed {r.config.seed} (no. {r.id})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  }
+                >
+                  {/* Keyed on the choice, not the panel: the select keeps its focus. */}
+                  <div key={chosen.id} className="page steps">
+                    <Answer result={chosen} set={set} />
+                  </div>
+                </Panel>
+                <Tabs label="Detail of the result" value={tab} options={[...PARTS]} onChange={setTab} panelId="sim-part" />
+                <div key={chosen.id}>
+                  <Result result={chosen} set={set} tab={tab} />
+                </div>
+              </>
+            )}
+          </TabPart>
+          <TabPart id="sim" value="triage" current={subject}>
+            <p>The same patients, beds and nurses, and only triage differs. It matters for the bed queue: the level decides who gets the next bed, but adds none.</p>
+            <WholeHospital lead={role === 'clinical_lead'} />
+          </TabPart>
+        </div>
         {job.error && <Status {...job} />}
         <RunForm job={job.data} open={form} onClose={() => setForm(false)} onStarted={job.reload} />
       </div>
