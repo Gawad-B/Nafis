@@ -225,9 +225,10 @@
 
 /* ---------- Operations: two tabs, and the triage desk in a panel 356 px wide ---------- */
 .hv-ops .hv-panel-body, .hv-triage, .hv-allowed { grid-template-columns: minmax(0, 1fr); }
-/* The tabs stay in sight while the part under them is scrolled, and nothing scrolled into sight hides behind them. */
+/* The tabs stay in sight while the part under them is scrolled, and nothing scrolled into sight hides behind them.
+   The shadows cover the mark of a value at the very end of its line, which stands out by 2 px. */
 .hv-ops .hv-panel-body { padding-top: 0; scroll-padding-top: 60px; }
-.hv-ops .tabs { position: sticky; top: 0; z-index: 1; padding-top: 8px; background: var(--surface); }
+.hv-ops .tabs { position: sticky; top: 0; z-index: 1; padding-top: 8px; background: var(--surface); box-shadow: 6px 0 var(--surface), -6px 0 var(--surface); }
 .hv-triage, .hv-allowed, .hv-who { display: grid; gap: 10px; min-width: 0; }
 .hv-allowed { padding-top: 8px; }
 .hv-who { gap: 6px; }

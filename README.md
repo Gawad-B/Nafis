@@ -11,19 +11,21 @@ A virtual 139-bed hospital runs on a clock. Real, de-identified emergency visits
 a triage level, the AI may argue for more urgency, and the nurse, not the AI, decides. With nobody at the desk the nurse is simulated. That level then decides who gets a doctor and a bed first. For every
 patient who needs a bed the system suggests one and explains why, and a bed manager or the clinical lead accepts it or overrides it with a reason.
 
-| The nurse chooses, then the AI argues | The whole hospital by urgency | The AI tested on real visits |
+| The nurse chooses, then the AI argues | The same desk inside the 3D hospital | The whole hospital by urgency |
 |---|---|---|
-| ![The triage desk: the nurse chose level 3, the AI argues for level 2 and gives its reasons](docs/media/triage.jpg) | ![The 3D hospital with see-through walls and beds coloured by triage level](docs/media/urgency.jpg) | ![Charts: critical patients overlooked by nurses alone and with the AI](docs/media/ai-test.jpg) |
+| ![The triage page: the nurse chose level 3, the AI argues for level 2 and gives its reasons](docs/media/triage.jpg) | ![The Operations panel in the 3D hospital with a patient at the triage desk and the AI's warning, beside the triage room](docs/media/triage-3d.jpg) | ![The 3D hospital with see-through walls and beds coloured by triage level](docs/media/urgency.jpg) |
+
+| The AI tested on real visits | A broken AI loses its voice | How often the level was wrong |
+|---|---|---|
+| ![Charts: critical patients overlooked by nurses alone and with the AI](docs/media/ai-test.jpg) | ![The AI control page: the watch has silenced the AI after a sensor was broken on purpose](docs/media/ai-control.jpg) | ![The Quality page, part AI triage: wrong levels with the nurse alone and in the end](docs/media/quality-triage.jpg) |
 
 **What we found.** On real visits the AI's warnings would cut the critical patients whom nurses overlooked from 37% to 25%, if every warning were accepted. In the
 running hospital those patients reach a doctor 28 minutes sooner. But intensive care is full, so better triage only changes who waits for a bed: it makes none. That
 is why the two ideas belong together. The numbers, their limits and how to repeat them: [docs/triage.md](docs/triage.md).
 
-The film and the pictures below show Nafis before the triage desk was added.
+[![A short preview of the Nafis film: the hospital from outside, the floors, the AI's warning, the triage desk in 3D and a bed being moved](docs/media/nafis-preview.webp)](https://drive.google.com/file/d/1fbtvllWmLkj2iVRj9-Gp00we_0ftsGkf/view?usp=sharing)
 
-[![A short preview of the Nafis film: the hospital from outside, the floors, a bed being moved and the dashboards](docs/media/nafis-preview.webp)](docs/media/nafis.mp4)
-
-**[Watch the one-minute film, with sound](https://drive.google.com/file/d/1fbtvllWmLkj2iVRj9-Gp00we_0ftsGkf/view?usp=sharing)** (MP4)
+**[Watch the film, under two minutes, with sound](https://drive.google.com/file/d/1fbtvllWmLkj2iVRj9-Gp00we_0ftsGkf/view?usp=sharing)** (MP4)
 
 | A floor, live | Infection risk zones | Moving a patient |
 |---|---|---|
@@ -72,7 +74,7 @@ $env:PORT=4311; $env:DB_PORT=5437; npm run hospital
 
 ### With Docker
 
-The Docker files were adapted for the triage desk, but **the version with the triage desk has not been tried in Docker yet**.
+You need Docker with Compose. This version was tried in Docker on Linux.
 
 ```bash
 docker compose up -d --build --wait
@@ -149,7 +151,7 @@ follow it: the nurses on duty, the people waiting in the emergency department, b
 | `src/web` | The website: `scene` is the 3D hospital, `pages` the dashboards |
 | `tests` | Automated tests (`npm test`). Those that need the database are skipped when it is not running |
 | `data` | The source files, and where they come from |
-| `docs` | The documents below, and the pictures and film above |
+| `docs` | The documents below, and the pictures above |
 
 More: [triage](docs/triage.md), [design](docs/design.md), [database schema](docs/database.md), [evaluation](docs/evaluation.md).
 
